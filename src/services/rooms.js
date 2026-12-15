@@ -14,10 +14,10 @@ export async function listRooms(filter = "all") {
 }
 export async function createRoom({ name, game_type, is_private }) {
   const user = await getUser();
-  if (!user) throw new Error("Connecte-toi pour créer un salon.");
+  if (!user) throw new Error("Sign in to create a room.");
   const max_players = game_type === "war" ? 2 : 2;
   const { data, error } = await supabase.rpc("create_game_room", {
-    p_name:name.trim() || "Partie sans nom", p_game_type:game_type, p_is_private:is_private, p_max_players:max_players
+    p_name:name.trim() || "Untitled room", p_game_type:game_type, p_is_private:is_private, p_max_players:max_players
   });
   if (error) throw error;
   return data;
