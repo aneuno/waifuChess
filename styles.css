@@ -54,3 +54,24 @@
 @media(max-width:600px){.collection-actions{grid-template-columns:1fr 1fr}.collection-tile{min-height:120px;padding:15px}.collection-tile strong{font-size:13px}.inventory-list{grid-template-columns:1fr}.summon-heading{align-items:flex-start}.gem-balance{min-width:85px}}
 
 .summon-card.featured-banner{border-color:#b69affaa;box-shadow:0 0 0 1px #a78bfa22,0 16px 40px #0006}.summon-card.featured-banner .summon-art{filter:brightness(1.16)}
+
+
+/* Chessboard sizing and square alignment */
+.board {
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  width: min(100%, 470px);
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.square {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
