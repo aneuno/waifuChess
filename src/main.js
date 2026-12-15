@@ -35,7 +35,7 @@ function showView(view) {
   $("lobbyPreview").classList.toggle("hidden", view !== "home");
   $("collectionHub").classList.toggle("hidden", view !== "home");
   $("lobbyView").classList.toggle("hidden", view !== "lobby");
-  document.querySelectorAll(".nav-link").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  document.querySelectorAll(".nav-link, .sidebar-link[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   if (view === "lobby") refreshRooms();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
