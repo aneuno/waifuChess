@@ -48,7 +48,7 @@ function renderChess({room,state,seat,players,local}) {
     const ranks=flipped?[0,1,2,3,4,5,6,7]:[7,6,5,4,3,2,1,0];
     const cols=flipped?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
     for(const r of ranks) for(const c of cols) {
-      const sq=files[c]+(r+1), piece=matrix[r][c], btn=document.createElement("button");
+      const sq=files[c]+(8-r), piece=matrix[r][c], btn=document.createElement("button");
       btn.className=`square ${(r+c)%2?"dark":"light"}${selected===sq?" selected":""}${legal.includes(sq)?" legal":""}`;
       btn.textContent=piece?PIECES[piece.color+piece.type]:""; btn.setAttribute("aria-label",sq);
       btn.onclick=()=>clickSquare(sq); board.append(btn);
