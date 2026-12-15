@@ -249,3 +249,25 @@ end;
 $$;
 revoke all on function public.commit_chess_move(uuid,uuid,bigint,text,jsonb,boolean) from public,anon,authenticated;
 grant execute on function public.commit_chess_move(uuid,uuid,bigint,text,jsonb,boolean) to service_role;
+
+
+-- Safe room_players RLS helper. This avoids recursive policy evaluation.
+create or replace function public.is_room_member(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.room_players rp
+    where rp.room_id=p_room_id and rp.user_id=auth.uid()
+  );
+$$;
+revoke all on function public.is_room_member(uuid) from public,anon;
+grant execute on function public.is_room_member(uuid) to authenticated;
+drop policy if exists "room participants readable" on public.room_players;
+drop policy if exists "room_players_select_room_members_safe" on public.room_players;
+create policy "room_players_select_room_members_safe"
+on public.room_players for select to authenticated
+using (user_id=auth.uid() or public.is_room_member(room_id));
