@@ -55,12 +55,12 @@ export async function launchGame(room) {
     const { data:membership, error:mErr } = await supabase.from("room_players").select("seat").eq("room_id", room.id).eq("user_id", user.id).maybeSingle();
     if (mErr) throw mErr;
     if (!membership) await joinRoom(room.id);
-    startRoomPresence(room.id);
     const { data:players, error:pErr } = await supabase.from("room_players").select("user_id,seat,profiles: user_id(username)").eq("room_id", room.id).order("seat");
     if (pErr) throw pErr;
     const seat = players.find(p => p.user_id === user.id)?.seat ?? 0;
     const { data:state, error:sErr } = await supabase.from("game_states").select("*").eq("room_id", room.id).single();
     if (sErr) throw sErr;
+    startRoomPresence(room.id);
     if (room.game_type === "chess") renderChess({ room, state, seat, players, local:false });
     else if (room.game_type === "tictactoe") renderTic({ room, state, seat, players, local:false });
     else renderWar({ room, state, seat, players, local:false });
