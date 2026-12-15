@@ -2,6 +2,7 @@ import { supabase } from "./supabase.js";
 import { initAuth, getUser, openAuthModal, signOut } from "./services/auth.js";
 import { listRooms, createRoom, joinRoom, subscribeRooms } from "./services/rooms.js";
 import { launchGame } from "./games/launcher.js";
+import { openSummons, openInventory } from "./gacha-ui.js";
 
 const $ = (id) => document.getElementById(id);
 let currentFilter = "all";
@@ -28,6 +29,7 @@ function showView(view) {
   $("homeView").classList.toggle("hidden", view !== "home");
   $("gamesSection").classList.toggle("hidden", view !== "home");
   $("lobbyPreview").classList.toggle("hidden", view !== "home");
+  $("collectionHub").classList.toggle("hidden", view !== "home");
   $("lobbyView").classList.toggle("hidden", view !== "lobby");
   document.querySelectorAll(".nav-link").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   if (view === "lobby") refreshRooms();
@@ -50,9 +52,9 @@ async function refreshRooms() {
 }
 function escapeHtml(s="") { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function renderRooms(rooms, target) {
-  if (!rooms.length) { target.innerHTML = `<div class="empty-state">Aucun salon ouvert pour le moment. Crée le premier !</div>`; return; }
+  if (!rooms.length) { target.innerHTML = `<div class="empty-state">No open rooms yet. Create the first one!</div>`; return; }
   const icons = { chess:"♞", war:"♥", tictactoe:"×" };
-  const names = { chess:"Échecs", war:"Bataille", tictactoe:"Morpion" };
+  const names = { chess:"Chess", war:"War", tictactoe:"Tic-Tac-Toe" };
   target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Privé" : "Public"} · ${escapeHtml(r.host_name || "Joueur")}</small></div><div class="room-meta">${r.player_count}/${r.max_players} joueurs</div><button class="btn btn-primary" data-join="${r.id}">Rejoindre</button></div>`).join("");
   target.querySelectorAll("[data-join]").forEach(b => b.addEventListener("click", async () => {
     try { await joinRoom(b.dataset.join); const room = rooms.find(x => x.id === b.dataset.join); launchGame(room); }
@@ -63,13 +65,13 @@ function renderRooms(rooms, target) {
 async function refreshAccount() {
   const user = await getUser();
   if (!user) {
-    $("accountArea").innerHTML = `<button class="btn btn-ghost" id="openAuth">Connexion</button><button class="btn btn-primary" id="openRegister">Créer un compte</button>`;
+    $("accountArea").innerHTML = `<button class="btn btn-ghost" id="openAuth">Log in</button><button class="btn btn-primary" id="openRegister">Sign up</button>`;
     $("openAuth").onclick = () => openAuthModal("login");
     $("openRegister").onclick = () => openAuthModal("register");
   } else {
     const name = user.user_metadata?.username || user.email?.split("@")[0] || "Joueur";
-    $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Déconnexion</button>`;
-    $("logout").onclick = async () => { await signOut(); toast("Déconnexion effectuée."); await refreshAccount(); };
+    $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
+    $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
 }
 async function handleCreateRoom() {
@@ -90,6 +92,11 @@ function bindUI() {
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
   $("heroPlay").onclick = () => $("gamesSection").scrollIntoView({ behavior:"smooth" });
+  $("heroSummon").onclick = () => $("collectionHub").scrollIntoView({ behavior:"smooth" });
+  $("openWaifuSummon").onclick = openSummons;
+  $("openSkinSummon").onclick = openSummons;
+  $("openCardSummon").onclick = openSummons;
+  $("openInventory").onclick = openInventory;
   $("heroRooms").onclick = () => showView("lobby");
   $("viewAllRooms").onclick = () => showView("lobby");
   $("createRoom").onclick = handleCreateRoom;
@@ -105,7 +112,7 @@ function bindUI() {
     const game = b.dataset.game;
     const bot = $("chessBot") || $("quickBot");
     const online = $("chessOnline") || $("quickOnline");
-    if (bot) bot.onclick = () => { closeModal(); launchGame({ game_type:game, local_bot:true, name:"Partie contre le bot" }); };
+    if (bot) bot.onclick = () => { closeModal(); launchGame({ game_type:game, local_bot:true, name:"Bot match" }); };
     if (online) online.onclick = async () => { closeModal(); $("gameType").value = game; await handleCreateRoom(); };
   });
   $("mobileMenu").onclick = () => showView(document.querySelector(".lobby-view").classList.contains("hidden") ? "lobby" : "home");
@@ -113,7 +120,7 @@ function bindUI() {
 bindUI();
 if (!supabase) {
   refreshAccount();
-  toast("Mode aperçu : ajoute les identifiants Supabase pour activer les comptes et le multijoueur.");
+  toast("Preview mode: configure Supabase to enable accounts and multiplayer.");
 } else {
   await initAuth();
   await refreshAccount();
