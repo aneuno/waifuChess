@@ -19,6 +19,8 @@ create table if not exists public.waifu_catalog (
   enabled boolean not null default true,
   created_at timestamptz not null default now()
 );
+alter table public.waifu_catalog add column if not exists description text not null default '';
+
 create table if not exists public.skin_catalog (
   id text primary key,
   character_id text not null references public.waifu_catalog(id) on delete cascade,
@@ -74,6 +76,8 @@ create table if not exists public.summon_history (
   duplicate boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.summon_history add column if not exists duplicate boolean not null default false;
 
 insert into public.summon_banners(banner_type,cost) values
  ('waifu',160),('skin',120),('card',100)
