@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
       admin.from("game_states").select("state,version").eq("room_id", roomId).maybeSingle(),
     ]);
     if (roomError || memberError || stateError) throw roomError || memberError || stateError;
-    if (!room || room.game_type !== "chess" || !["waiting","playing"].includes(room.status)) return json({ error: "Chess room unavailable." }, 404);
+    if (!room || room.game_type !== "chess" || room.status !== "playing") return json({ error: "Chess room unavailable." }, 404);
     if (!member) return json({ error: "You are not a member of this room." }, 403);
     if (!gameState) return json({ error: "Game state not found." }, 404);
 
