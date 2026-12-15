@@ -8,7 +8,7 @@ export async function listRooms(filter = "all") {
   const { data, error } = await q;
   if (error) throw error;
   return (data || []).map(r => ({
-    ...r, host_name:r.profiles?.username || "Joueur",
+    ...r, host_name:r.profiles?.username || "Player",
     player_count:r.room_players?.[0]?.count || 0
   }));
 }
