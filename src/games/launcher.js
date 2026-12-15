@@ -14,7 +14,7 @@ export async function launchGame(room) {
   if (!supabase) return toast("Configure Supabase pour jouer en ligne.", "error");
   try {
     const user = await getUser();
-    if (!user) return toast("Connecte-toi pour rejoindre une partie.", "error");
+    if (!user) return toast("Sign in to join a match.", "error");
     const { data:membership, error:mErr } = await supabase.from("room_players").select("seat").eq("room_id", room.id).eq("user_id", user.id).maybeSingle();
     if (mErr) throw mErr;
     if (!membership) await joinRoom(room.id);
@@ -32,10 +32,11 @@ export async function launchGame(room) {
 function renderChess({room,state,seat,players,local}) {
   const chess = new Chess(state?.state?.fen || undefined);
   let selected = null, legal = [], busy = false;
-  const me = players?.find(p=>p.seat===seat)?.profiles?.username || "Toi";
-  const opponent = players?.find(p=>p.seat!==seat)?.profiles?.username || (local ? "Bot" : "En attente…");
+  let stateVersion = Number(state?.version || 0);
+  const me = players?.find(p=>p.seat===seat)?.profiles?.username || "You";
+  const opponent = players?.find(p=>p.seat!==seat)?.profiles?.username || (local ? "Bot" : "Waiting…");
   const isMyTurn = () => local ? chess.turn() === "w" : (chess.turn() === "w" ? seat === 0 : seat === 1);
-  showModal(`<div class="game-top"><div><div class="eyebrow">ÉCHECS · ${local ? "ENTRAÎNEMENT" : "MULTIJOUEUR"}</div><h2>${escape(room.name || "Partie d'échecs")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Quitter</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>JOUEURS</h3><p>♔ Blancs : ${escape(players?.find(p=>p.seat===0)?.profiles?.username || me)}</p><p>♚ Noirs : ${escape(players?.find(p=>p.seat===1)?.profiles?.username || opponent)}</p><div class="game-status-line" id="chessStatus"></div><button class="btn btn-outline" id="flipBoard">Retourner le plateau</button>${local ? `<button class="btn btn-primary" id="resetChess">Recommencer</button>` : ""}</aside></div>`, "game-modal");
+  showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><p>♔ White: ${escape(players?.find(p=>p.seat===0)?.profiles?.username || me)}</p><p>♚ Black: ${escape(players?.find(p=>p.seat===1)?.profiles?.username || opponent)}</p><div class="game-status-line" id="chessStatus"></div><button class="btn btn-outline" id="flipBoard">Flip board</button>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
   document.getElementById("exitGame").onclick = async()=>{if(activeChannel) await supabase.removeChannel(activeChannel);activeChannel=null;closeModal();};
   let flipped = seat === 1;
   document.getElementById("flipBoard").onclick = ()=>{flipped=!flipped;draw();};
@@ -52,8 +53,8 @@ function renderChess({room,state,seat,players,local}) {
       btn.textContent=piece?PIECES[piece.color+piece.type]:""; btn.setAttribute("aria-label",sq);
       btn.onclick=()=>clickSquare(sq); board.append(btn);
     }
-    const status=chess.isCheckmate()?"Échec et mat.":chess.isDraw()?"Partie nulle.":chess.isCheck()?"Échec !":`Au tour des ${chess.turn()==="w"?"blancs":"noirs"}.`;
-    document.getElementById("chessStatus").textContent=`${status} ${isMyTurn()?"C'est ton tour.":"En attente de l'adversaire."}`;
+    const status=chess.isCheckmate()?"Checkmate.":chess.isDraw()?"Draw.":chess.isCheck()?"Check!":`Turn: ${chess.turn()==="w"?"White":"Black"}.`;
+    document.getElementById("chessStatus").textContent=`${status} ${isMyTurn()?"Your turn.":"Waiting for your opponent."}`;
   }
   async function clickSquare(sq) {
     if(busy||chess.isGameOver()||!isMyTurn()) return;
@@ -66,17 +67,29 @@ function renderChess({room,state,seat,players,local}) {
     if(piece && piece.color===chess.turn()) {selected=sq;legal=chess.moves({square:sq,verbose:true}).map(m=>m.to);} else {selected=null;legal=[];}
     draw();
   }
-  async function sendMove(fen,move) {
+  async function sendMove(_fen,move) {
     busy=true;
     try {
-      const {data,error}=await supabase.rpc("submit_game_action",{p_room_id:room.id,p_action:{type:"chess_move",fen,move:{from:move.from,to:move.to,promotion:move.promotion||null}}});
+      const {data,error}=await supabase.functions.invoke("chess-action",{
+        body:{room_id:room.id,move:{from:move.from,to:move.to,promotion:move.promotion||null}}
+      });
       if(error) throw error;
-      state=data; draw();
-    } catch(e) {toast(e.message,"error");} finally {busy=false;}
+      if(data?.error) throw new Error(data.error);
+      if(!data?.state?.fen) throw new Error("The server returned an invalid chess state.");
+      chess.load(data.state.fen);
+      stateVersion=Number(data.version ?? stateVersion+1);
+      selected=null;legal=[];draw();
+    } catch(e) {
+      // Restore the last server-confirmed position after a rejected move.
+      const {data:latest,error:readError}=await supabase.from("game_states").select("state,version").eq("room_id",room.id).single();
+      if(!readError && latest?.state?.fen) { chess.load(latest.state.fen); stateVersion=Number(latest.version||0); }
+      selected=null;legal=[];draw();
+      toast(e.message,"error");
+    } finally {busy=false;}
   }
   if(!local) {
     activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},payload=>{
-      const fen=payload.new.state?.fen;if(fen && fen!==chess.fen()) {try{chess.load(fen);selected=null;legal=[];draw();}catch{}}
+      const fen=payload.new.state?.fen;stateVersion=Number(payload.new.version||stateVersion);if(fen && fen!==chess.fen()) {try{chess.load(fen);selected=null;legal=[];draw();}catch{}}
     }).subscribe();
   }
   async function botMove() {
@@ -91,7 +104,7 @@ function renderChess({room,state,seat,players,local}) {
 function renderTic({room,state,seat,players,local}) {
   let board=state?.state?.board || Array(9).fill(null), turn=state?.state?.turn ?? 0, over=false, busy=false;
   const myMark=seat===0?"X":"O";
-  showModal(`<div class="game-top"><div><div class="eyebrow">MORPION · ${local?"ENTRAÎNEMENT":"MULTIJOUEUR"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Quitter</button></div><div class="game-layout"><div><div class="tic-board" id="ticBoard"></div></div><aside class="game-side"><h3>JOUEURS</h3><p>✕ ${escape(players?.find(p=>p.seat===0)?.profiles?.username||"Joueur 1")}</p><p>○ ${escape(players?.find(p=>p.seat===1)?.profiles?.username||"Joueur 2")}</p><div class="game-status-line" id="ticStatus"></div>${local?`<button class="btn btn-primary" id="ticReset">Recommencer</button>`:""}</aside></div>`, "game-modal");
+  showModal(`<div class="game-top"><div><div class="eyebrow">TIC-TAC-TOE · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div class="tic-board" id="ticBoard"></div></div><aside class="game-side"><h3>PLAYERS</h3><p>✕ ${escape(players?.find(p=>p.seat===0)?.profiles?.username||"Player 1")}</p><p>○ ${escape(players?.find(p=>p.seat===1)?.profiles?.username||"Player 2")}</p><div class="game-status-line" id="ticStatus"></div>${local?`<button class="btn btn-primary" id="ticReset">Restart</button>`:""}</aside></div>`, "game-modal");
   document.getElementById("exitGame").onclick=()=>{if(activeChannel)supabase.removeChannel(activeChannel);activeChannel=null;closeModal();};
   function winner(b){for(const [a,c,d] of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])if(b[a]&&b[a]===b[c]&&b[a]===b[d])return b[a];return b.every(Boolean)?"draw":null;}
   async function move(i){
@@ -100,7 +113,7 @@ function renderTic({room,state,seat,players,local}) {
     if(local){board=next;turn=1-turn;draw();if(!winner(board)&&turn===1){const choices=board.map((v,j)=>v?null:j).filter(v=>v!==null);if(choices.length){board[choices[Math.floor(Math.random()*choices.length)]]="O";turn=0;draw();}}}
     else {busy=true;try{const {data,error}=await supabase.rpc("submit_game_action",{p_room_id:room.id,p_action:{type:"tic_move",index:i}});if(error)throw error;board=data.state.board;turn=data.state.turn;draw();}catch(e){toast(e.message,"error");}finally{busy=false;}}
   }
-  function draw(){const el=document.getElementById("ticBoard");if(!el)return;el.innerHTML="";board.forEach((v,i)=>{const b=document.createElement("button");b.className="tic-cell";b.textContent=v||"";b.disabled=!!v||over;b.onclick=()=>move(i);el.append(b);});const w=winner(board);over=!!w;document.getElementById("ticStatus").textContent=w?(w==="draw"?"Match nul.":`${w} remporte la partie !`):`Au tour de ${turn===0?"✕":"○"}${turn===seat?" · À toi de jouer.":" · En attente."}`;}
+  function draw(){const el=document.getElementById("ticBoard");if(!el)return;el.innerHTML="";board.forEach((v,i)=>{const b=document.createElement("button");b.className="tic-cell";b.textContent=v||"";b.disabled=!!v||over;b.onclick=()=>move(i);el.append(b);});const w=winner(board);over=!!w;document.getElementById("ticStatus").textContent=w?(w==="draw"?"Draw.":`${w} wins the match!`):`Turn: ${turn===0?"✕":"○"}${turn===seat?" · Your move.":" · Waiting."}`;}
   if(local)document.getElementById("ticReset").onclick=()=>{board=Array(9).fill(null);turn=0;over=false;draw();};
   if(!local)activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},p=>{board=p.new.state.board;turn=p.new.state.turn;draw();}).subscribe();
   draw();
@@ -110,16 +123,16 @@ function renderWar({room,state,seat,players,local}) {
   let round=state?.state?.round||0, myDeck=state?.state?.decks?.[seat]||[], otherDeck=state?.state?.decks?.[1-seat]||[], busy=false;
   if(local && !myDeck.length){const deck=Array.from({length:52},(_,i)=>i);shuffle(deck);myDeck=deck.slice(0,26);otherDeck=deck.slice(26);}
   let last=state?.state?.last||null;
-  showModal(`<div class="game-top"><div><div class="eyebrow">BATAILLE · ${local?"ENTRAÎNEMENT":"MULTIJOUEUR"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Quitter</button></div><div class="war-table"><div class="war-cards"><div><div class="playing-card" id="myCard">?</div><p>Ta carte</p></div><div style="font-size:20px;color:#a78bfa">VS</div><div><div class="playing-card" id="otherCard">?</div><p>Adversaire</p></div></div><h3 id="warResult">Manche ${round}</h3><button class="btn btn-primary" id="playWar">Tirer les cartes</button><p id="warScore">Clique pour jouer une manche.</p></div>`, "game-modal");
+  showModal(`<div class="game-top"><div><div class="eyebrow">WAR · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="war-table"><div class="war-cards"><div><div class="playing-card" id="myCard">?</div><p>Your card</p></div><div style="font-size:20px;color:#a78bfa">VS</div><div><div class="playing-card" id="otherCard">?</div><p>Opponent</p></div></div><h3 id="warResult">Round ${round}</h3><button class="btn btn-primary" id="playWar">Draw cards</button><p id="warScore">Click to play a round.</p></div>`, "game-modal");
   document.getElementById("exitGame").onclick=()=>{if(activeChannel)supabase.removeChannel(activeChannel);activeChannel=null;closeModal();};
-  function showCards(a,b,result){const card=n=>{const rank=["2","3","4","5","6","7","8","9","10","J","Q","K","A"][n%13];return rank;};const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");aEl.textContent=card(a);bEl.textContent=card(b);aEl.className="playing-card "+(Math.floor(a/13)%2?"red":"");bEl.className="playing-card "+(Math.floor(b/13)%2?"red":"");document.getElementById("warResult").textContent=result;document.getElementById("warScore").textContent=`Ta carte : ${card(a)} · Adversaire : ${card(b)}`;}
+  function showCards(a,b,result){const card=n=>{const rank=["2","3","4","5","6","7","8","9","10","J","Q","K","A"][n%13];return rank;};const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");aEl.textContent=card(a);bEl.textContent=card(b);aEl.className="playing-card "+(Math.floor(a/13)%2?"red":"");bEl.className="playing-card "+(Math.floor(b/13)%2?"red":"");document.getElementById("warResult").textContent=result;document.getElementById("warScore").textContent=`Your card : ${card(a)} · Opponent : ${card(b)}`;}
   document.getElementById("playWar").onclick=async()=>{
     if(busy)return;
-    if(local){if(!myDeck.length||!otherDeck.length){toast("La partie est terminée.");return;}const a=myDeck.shift(),b=otherDeck.shift();if(a>b){myDeck.push(a,b);}else if(b>a){otherDeck.push(b,a);}showCards(a,b,a===b?"Égalité !":a>b?"Tu remportes la manche !":"Le bot remporte la manche.");round++;return;}
-    busy=true;try{const {data,error}=await supabase.rpc("submit_game_action",{p_room_id:room.id,p_action:{type:"war_draw"}});if(error)throw error;state=data;round=data.state.round;last=data.state.last;if(last)showCards(last[seat],last[1-seat],last[seat]>last[1-seat]?"Tu remportes la manche !":last[seat]<last[1-seat]?"L'adversaire remporte la manche.":"Égalité !");}catch(e){toast(e.message,"error");}finally{busy=false;}
+    if(local){if(!myDeck.length||!otherDeck.length){toast("The match is over.");return;}const a=myDeck.shift(),b=otherDeck.shift();if(a>b){myDeck.push(a,b);}else if(b>a){otherDeck.push(b,a);}showCards(a,b,a===b?"Tie!":a>b?"You win the round!":"The bot wins the round.");round++;return;}
+    busy=true;try{const {data,error}=await supabase.rpc("submit_game_action",{p_room_id:room.id,p_action:{type:"war_draw"}});if(error)throw error;state=data;round=data.state.round;last=data.state.last;if(last)showCards(last[seat],last[1-seat],last[seat]>last[1-seat]?"You win the round!":last[seat]<last[1-seat]?"Your opponent wins the round.":"Tie!");}catch(e){toast(e.message,"error");}finally{busy=false;}
   };
-  if(!local)activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},p=>{state=p.new;round=state.state.round;last=state.state.last;if(last)showCards(last[seat],last[1-seat],"Manche mise à jour");}).subscribe();
+  if(!local)activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},p=>{state=p.new;round=state.state.round;last=state.state.last;if(last)showCards(last[seat],last[1-seat],"Round updated");}).subscribe();
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function escape(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function launchLocalGame(type){const room={id:"local",name:"Partie contre le bot",game_type:type};if(type==="chess")renderChess({room,state:{state:{fen:"start"}},seat:0,players:[],local:true});else if(type==="tictactoe")renderTic({room,state:{state:{board:Array(9).fill(null),turn:0}},seat:0,players:[],local:true});else renderWar({room,state:{state:{}},seat:0,players:[],local:true});}
+function launchLocalGame(type){const room={id:"local",name:"Bot match",game_type:type};if(type==="chess")renderChess({room,state:{state:{fen:"start"}},seat:0,players:[],local:true});else if(type==="tictactoe")renderTic({room,state:{state:{board:Array(9).fill(null),turn:0}},seat:0,players:[],local:true});else renderWar({room,state:{state:{}},seat:0,players:[],local:true});}

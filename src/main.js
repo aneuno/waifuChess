@@ -2,6 +2,7 @@ import { supabase } from "./supabase.js";
 import { initAuth, getUser, openAuthModal, signOut } from "./services/auth.js";
 import { listRooms, createRoom, joinRoom, subscribeRooms } from "./services/rooms.js";
 import { launchGame } from "./games/launcher.js";
+import { openSummons, openInventory } from "./gacha-ui.js";
 
 const $ = (id) => document.getElementById(id);
 let currentFilter = "all";
@@ -28,6 +29,7 @@ function showView(view) {
   $("homeView").classList.toggle("hidden", view !== "home");
   $("gamesSection").classList.toggle("hidden", view !== "home");
   $("lobbyPreview").classList.toggle("hidden", view !== "home");
+  $("collectionHub").classList.toggle("hidden", view !== "home");
   $("lobbyView").classList.toggle("hidden", view !== "lobby");
   document.querySelectorAll(".nav-link").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   if (view === "lobby") refreshRooms();
@@ -36,7 +38,7 @@ function showView(view) {
 
 async function refreshRooms() {
   if (!supabase) {
-    $("roomsList").innerHTML = `<div class="empty-state">Configure Supabase pour activer les salons. Consulte le fichier <strong>SUPABASE_SETUP.md</strong>.</div>`;
+    $("roomsList").innerHTML = `<div class="empty-state">Configure Supabase to enable rooms. See <strong>SUPABASE_SETUP.md</strong>.</div>`;
     $("homeRooms").innerHTML = `<div class="empty-state">Le site est prêt. Il manque uniquement la configuration Supabase.</div>`;
     return;
   }
@@ -45,15 +47,15 @@ async function refreshRooms() {
     renderRooms(rooms, $("roomsList"));
     renderRooms(rooms.slice(0, 3), $("homeRooms"));
   } catch (e) {
-    $("roomsList").innerHTML = `<div class="empty-state">Impossible de charger les salons : ${escapeHtml(e.message)}</div>`;
+    $("roomsList").innerHTML = `<div class="empty-state">Unable to load rooms: ${escapeHtml(e.message)}</div>`;
   }
 }
 function escapeHtml(s="") { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function renderRooms(rooms, target) {
-  if (!rooms.length) { target.innerHTML = `<div class="empty-state">Aucun salon ouvert pour le moment. Crée le premier !</div>`; return; }
+  if (!rooms.length) { target.innerHTML = `<div class="empty-state">No open rooms yet. Create the first one!</div>`; return; }
   const icons = { chess:"♞", war:"♥", tictactoe:"×" };
-  const names = { chess:"Échecs", war:"Bataille", tictactoe:"Morpion" };
-  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Privé" : "Public"} · ${escapeHtml(r.host_name || "Joueur")}</small></div><div class="room-meta">${r.player_count}/${r.max_players} joueurs</div><button class="btn btn-primary" data-join="${r.id}">Rejoindre</button></div>`).join("");
+  const names = { chess:"Chess", war:"War", tictactoe:"Tic-Tac-Toe" };
+  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Private" : "Public"} · ${escapeHtml(r.host_name || "Player")}</small></div><div class="room-meta">${r.player_count}/${r.max_players} players</div><button class="btn btn-primary" data-join="${r.id}">Join</button></div>`).join("");
   target.querySelectorAll("[data-join]").forEach(b => b.addEventListener("click", async () => {
     try { await joinRoom(b.dataset.join); const room = rooms.find(x => x.id === b.dataset.join); launchGame(room); }
     catch(e) { toast(e.message, "error"); }
@@ -63,20 +65,20 @@ function renderRooms(rooms, target) {
 async function refreshAccount() {
   const user = await getUser();
   if (!user) {
-    $("accountArea").innerHTML = `<button class="btn btn-ghost" id="openAuth">Connexion</button><button class="btn btn-primary" id="openRegister">Créer un compte</button>`;
+    $("accountArea").innerHTML = `<button class="btn btn-ghost" id="openAuth">Log in</button><button class="btn btn-primary" id="openRegister">Sign up</button>`;
     $("openAuth").onclick = () => openAuthModal("login");
     $("openRegister").onclick = () => openAuthModal("register");
   } else {
-    const name = user.user_metadata?.username || user.email?.split("@")[0] || "Joueur";
-    $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Déconnexion</button>`;
-    $("logout").onclick = async () => { await signOut(); toast("Déconnexion effectuée."); await refreshAccount(); };
+    const name = user.user_metadata?.username || user.email?.split("@")[0] || "Player";
+    $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
+    $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
 }
-async function handleCreateRoom() {
-  if (!supabase) return toast("Configure d'abord Supabase (guide dans le ZIP).", "error");
+async function handleCreateRoom(defaultGame = "chess") {
+  if (!supabase) return toast("Configure Supabase to enable online rooms.", "error");
   const user = await getUser();
   if (!user) return openAuthModal("login");
-  showModal(`<div class="eyebrow">NOUVELLE PARTIE</div><h2>Créer un salon</h2><p>Choisis un jeu et invite tes amis à rejoindre ta table.</p><form id="createRoomForm" class="form-stack"><div class="field"><label for="roomName">Nom du salon</label><input id="roomName" maxlength="40" placeholder="Partie entre amis" required></div><div class="field"><label for="gameType">Jeu</label><select id="gameType"><option value="chess">Échecs (2 joueurs)</option><option value="war">Bataille (2 joueurs)</option><option value="tictactoe">Morpion (2 joueurs)</option></select></div><div class="field"><label for="roomPrivacy">Visibilité</label><select id="roomPrivacy"><option value="false">Public</option><option value="true">Privé (code d'invitation)</option></select></div><button class="btn btn-primary" type="submit">Créer la partie</button></form>`);
+  showModal(`<div class="eyebrow">NEW MATCH</div><h2>Create a room</h2><p>Choose a game and invite your friends to join.</p><form id="createRoomForm" class="form-stack"><div class="field"><label for="roomName">Room name</label><input id="roomName" maxlength="40" placeholder="Friends match" required></div><div class="field"><label for="gameType">Game</label><select id="gameType"><option value="chess" ${defaultGame === "chess" ? "selected" : ""}>Chess (2 players)</option><option value="war" ${defaultGame === "war" ? "selected" : ""}>War (2 players)</option><option value="tictactoe" ${defaultGame === "tictactoe" ? "selected" : ""}>Tic-Tac-Toe (2 players)</option></select></div><div class="field"><label for="roomPrivacy">Visibility</label><select id="roomPrivacy"><option value="false">Public</option><option value="true">Private</option></select></div><button class="btn btn-primary" type="submit">Create match</button></form>`);
   $("createRoomForm").onsubmit = async e => {
     e.preventDefault();
     try { const room = await createRoom({ name:$("roomName").value, game_type:$("gameType").value, is_private:$("roomPrivacy").value === "true" }); closeModal(); launchGame(room); refreshRooms(); }
@@ -90,6 +92,11 @@ function bindUI() {
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
   $("heroPlay").onclick = () => $("gamesSection").scrollIntoView({ behavior:"smooth" });
+  $("heroSummon").onclick = () => $("collectionHub").scrollIntoView({ behavior:"smooth" });
+  $("openWaifuSummon").onclick = () => openSummons("waifu");
+  $("openSkinSummon").onclick = () => openSummons("skin");
+  $("openCardSummon").onclick = () => openSummons("card");
+  $("openInventory").onclick = openInventory;
   $("heroRooms").onclick = () => showView("lobby");
   $("viewAllRooms").onclick = () => showView("lobby");
   $("createRoom").onclick = handleCreateRoom;
@@ -100,20 +107,20 @@ function bindUI() {
     refreshRooms();
   });
   document.querySelectorAll(".game-start").forEach(b => b.onclick = () => {
-    if (b.dataset.game === "chess") showModal(`<div class="eyebrow">ÉCHECS</div><h2>Comment jouer ?</h2><p>Choisis de jouer contre un bot local ou de créer un salon multijoueur.</p><div class="form-stack"><button class="btn btn-primary" id="chessBot">Jouer contre le bot</button><button class="btn btn-outline" id="chessOnline">Créer un salon en ligne</button></div>`);
-    else if (b.dataset.game === "war" || b.dataset.game === "tictactoe") showModal(`<div class="eyebrow">NOUVELLE PARTIE</div><h2>${b.dataset.game === "war" ? "Bataille" : "Morpion"}</h2><p>Choisis un mode de jeu.</p><div class="form-stack"><button class="btn btn-primary" id="quickBot">Jouer contre le bot</button><button class="btn btn-outline" id="quickOnline">Créer un salon en ligne</button></div>`);
+    if (b.dataset.game === "chess") showModal(`<div class="eyebrow">CHESS</div><h2>How do you want to play?</h2><p>Play against a local bot or create an online room.</p><div class="form-stack"><button class="btn btn-primary" id="chessBot">Play against the bot</button><button class="btn btn-outline" id="chessOnline">Create an online room</button></div>`);
+    else if (b.dataset.game === "war" || b.dataset.game === "tictactoe") showModal(`<div class="eyebrow">NEW MATCH</div><h2>${b.dataset.game === "war" ? "War" : "Tic-Tac-Toe"}</h2><p>Choose a game mode.</p><div class="form-stack"><button class="btn btn-primary" id="quickBot">Play against the bot</button><button class="btn btn-outline" id="quickOnline">Create an online room</button></div>`);
     const game = b.dataset.game;
     const bot = $("chessBot") || $("quickBot");
     const online = $("chessOnline") || $("quickOnline");
-    if (bot) bot.onclick = () => { closeModal(); launchGame({ game_type:game, local_bot:true, name:"Partie contre le bot" }); };
-    if (online) online.onclick = async () => { closeModal(); $("gameType").value = game; await handleCreateRoom(); };
+    if (bot) bot.onclick = () => { closeModal(); launchGame({ game_type:game, local_bot:true, name:"Bot match" }); };
+    if (online) online.onclick = async () => { closeModal(); await handleCreateRoom(game); };
   });
   $("mobileMenu").onclick = () => showView(document.querySelector(".lobby-view").classList.contains("hidden") ? "lobby" : "home");
 }
 bindUI();
 if (!supabase) {
   refreshAccount();
-  toast("Mode aperçu : ajoute les identifiants Supabase pour activer les comptes et le multijoueur.");
+  toast("Preview mode: configure Supabase to enable accounts and multiplayer.");
 } else {
   await initAuth();
   await refreshAccount();
