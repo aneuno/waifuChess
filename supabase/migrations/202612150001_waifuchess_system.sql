@@ -271,3 +271,7 @@ drop policy if exists "room_players_select_room_members_safe" on public.room_pla
 create policy "room_players_select_room_members_safe"
 on public.room_players for select to authenticated
 using (user_id=auth.uid() or public.is_room_member(room_id));
+
+-- Gems must never be writable directly from a browser session.
+revoke update on public.profiles from anon,authenticated;
+grant select on public.profiles to authenticated;
