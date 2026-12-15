@@ -7,8 +7,45 @@ import { joinRoom } from "../services/rooms.js";
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
 const files = "abcdefgh";
 let activeChannel = null;
+let activeRoomId = null;
+let presenceTimer = null;
+
+async function leaveActiveRoom(roomId = activeRoomId) {
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer = null;
+  if (activeRoomId === roomId) activeRoomId = null;
+
+  if (activeChannel && supabase) {
+    await supabase.removeChannel(activeChannel);
+    activeChannel = null;
+  }
+
+  if (roomId && supabase) {
+    const { error } = await supabase.rpc("leave_game_room", { p_room_id: roomId });
+    if (error) toast(error.message, "error");
+  }
+}
+
+function startRoomPresence(roomId) {
+  if (presenceTimer) clearInterval(presenceTimer);
+  activeRoomId = roomId;
+
+  const heartbeat = async () => {
+    if (activeRoomId !== roomId || !supabase) return;
+    const { error } = await supabase.rpc("room_heartbeat", { p_room_id: roomId });
+    if (error) console.warn("Room heartbeat failed:", error.message);
+  };
+
+  heartbeat();
+  presenceTimer = setInterval(heartbeat, 20000);
+}
+
+window.addEventListener("waifuchess:exit-game", () => {
+  if (activeRoomId) void leaveActiveRoom(activeRoomId);
+});
 
 export async function launchGame(room) {
+  if (activeRoomId && activeRoomId !== room.id) await leaveActiveRoom(activeRoomId);
   if (activeChannel) { await supabase?.removeChannel(activeChannel); activeChannel = null; }
   if (room.local_bot) return launchLocalGame(room.game_type);
   if (!supabase) return toast("Configure Supabase pour jouer en ligne.", "error");
@@ -18,6 +55,7 @@ export async function launchGame(room) {
     const { data:membership, error:mErr } = await supabase.from("room_players").select("seat").eq("room_id", room.id).eq("user_id", user.id).maybeSingle();
     if (mErr) throw mErr;
     if (!membership) await joinRoom(room.id);
+    startRoomPresence(room.id);
     const { data:players, error:pErr } = await supabase.from("room_players").select("user_id,seat,profiles: user_id(username)").eq("room_id", room.id).order("seat");
     if (pErr) throw pErr;
     const seat = players.find(p => p.user_id === user.id)?.seat ?? 0;
@@ -37,7 +75,7 @@ function renderChess({room,state,seat,players,local}) {
   const opponent = players?.find(p=>p.seat!==seat)?.profiles?.username || (local ? "Bot" : "Waiting…");
   const isMyTurn = () => local ? chess.turn() === "w" : (chess.turn() === "w" ? seat === 0 : seat === 1);
   showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><p>♔ White: ${escape(players?.find(p=>p.seat===0)?.profiles?.username || me)}</p><p>♚ Black: ${escape(players?.find(p=>p.seat===1)?.profiles?.username || opponent)}</p><div class="game-status-line" id="chessStatus"></div><button class="btn btn-outline" id="flipBoard">Flip board</button>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
-  document.getElementById("exitGame").onclick = async()=>{if(activeChannel) await supabase.removeChannel(activeChannel);activeChannel=null;closeModal();};
+  document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
   let flipped = seat === 1;
   document.getElementById("flipBoard").onclick = ()=>{flipped=!flipped;draw();};
   if(local) document.getElementById("resetChess").onclick=()=>{chess.reset();draw();};
@@ -105,7 +143,7 @@ function renderTic({room,state,seat,players,local}) {
   let board=state?.state?.board || Array(9).fill(null), turn=state?.state?.turn ?? 0, over=false, busy=false;
   const myMark=seat===0?"X":"O";
   showModal(`<div class="game-top"><div><div class="eyebrow">TIC-TAC-TOE · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div class="tic-board" id="ticBoard"></div></div><aside class="game-side"><h3>PLAYERS</h3><p>✕ ${escape(players?.find(p=>p.seat===0)?.profiles?.username||"Player 1")}</p><p>○ ${escape(players?.find(p=>p.seat===1)?.profiles?.username||"Player 2")}</p><div class="game-status-line" id="ticStatus"></div>${local?`<button class="btn btn-primary" id="ticReset">Restart</button>`:""}</aside></div>`, "game-modal");
-  document.getElementById("exitGame").onclick=()=>{if(activeChannel)supabase.removeChannel(activeChannel);activeChannel=null;closeModal();};
+  document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
   function winner(b){for(const [a,c,d] of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])if(b[a]&&b[a]===b[c]&&b[a]===b[d])return b[a];return b.every(Boolean)?"draw":null;}
   async function move(i){
     if(over||busy||board[i]||turn!==seat)return;
@@ -124,7 +162,7 @@ function renderWar({room,state,seat,players,local}) {
   if(local && !myDeck.length){const deck=Array.from({length:52},(_,i)=>i);shuffle(deck);myDeck=deck.slice(0,26);otherDeck=deck.slice(26);}
   let last=state?.state?.last||null;
   showModal(`<div class="game-top"><div><div class="eyebrow">WAR · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="war-table"><div class="war-cards"><div><div class="playing-card" id="myCard">?</div><p>Your card</p></div><div style="font-size:20px;color:#a78bfa">VS</div><div><div class="playing-card" id="otherCard">?</div><p>Opponent</p></div></div><h3 id="warResult">Round ${round}</h3><button class="btn btn-primary" id="playWar">Draw cards</button><p id="warScore">Click to play a round.</p></div>`, "game-modal");
-  document.getElementById("exitGame").onclick=()=>{if(activeChannel)supabase.removeChannel(activeChannel);activeChannel=null;closeModal();};
+  document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
   function showCards(a,b,result){const card=n=>{const rank=["2","3","4","5","6","7","8","9","10","J","Q","K","A"][n%13];return rank;};const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");aEl.textContent=card(a);bEl.textContent=card(b);aEl.className="playing-card "+(Math.floor(a/13)%2?"red":"");bEl.className="playing-card "+(Math.floor(b/13)%2?"red":"");document.getElementById("warResult").textContent=result;document.getElementById("warScore").textContent=`Your card : ${card(a)} · Opponent : ${card(b)}`;}
   document.getElementById("playWar").onclick=async()=>{
     if(busy)return;
