@@ -97,7 +97,7 @@ function bindUI() {
   $("openSkinSummon").onclick = () => openSummons("skin");
   $("openCardSummon").onclick = () => openSummons("card");
   $("openInventory").onclick = openInventory;
-  $("heroRooms").onclick = () => showView("lobby");
+  $("heroRooms")?.addEventListener("click", () => showView("lobby"));
   $("viewAllRooms").onclick = () => showView("lobby");
   $("createRoom").onclick = handleCreateRoom;
   $("refreshRooms").onclick = refreshRooms;
