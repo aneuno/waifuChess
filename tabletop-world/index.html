@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111019">
+  <meta name="description" content="Une plateforme mondiale pour jouer ensemble.">
+  <title>Tabletop World — Play together</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Tabletop World accueil"><span class="brand-mark">T</span><span>TABLETOP<span class="brand-light">WORLD</span></span></a>
+    <nav class="main-nav"><button class="nav-link active" data-view="home">Accueil</button><button class="nav-link" data-view="lobby">Salons</button></nav>
+    <div class="account-area" id="accountArea"><button class="btn btn-ghost" id="openAuth">Connexion</button><button class="btn btn-primary" id="openRegister">Créer un compte</button></div>
+    <button class="mobile-menu" id="mobileMenu" aria-label="Menu">☰</button>
+  </header>
+
+  <main>
+    <section class="hero" id="homeView">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="pulse"></span> UNE SEULE TABLE. LE MONDE ENTIER.</div>
+        <h1>Le plaisir de jouer.<br><span>Sans frontières.</span></h1>
+        <p>Retrouve tes amis, rencontre de nouveaux joueurs et lance une partie en quelques secondes. Échecs, jeux de cartes et jeux de plateau : tout le monde joue à la même table.</p>
+        <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroPlay">Explorer les jeux <span>↗</span></button><button class="btn btn-outline btn-large" id="heroRooms">Rejoindre un salon</button></div>
+        <div class="hero-meta"><div><strong>EN LIGNE</strong><small>Partout dans le monde</small></div><div><strong>EN TEMPS RÉEL</strong><small>Parties synchronisées</small></div><div><strong>GRATUIT</strong><small>Pour commencer</small></div></div>
+      </div>
+      <div class="hero-art">
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="floating-card card-back"><div class="card-pattern">✦</div></div>
+        <div class="floating-card card-front"><div class="mini-board"><span>♜</span><span>♞</span><span>♝</span><span>♛</span><span>♚</span><span>♝</span><span>♞</span><span>♜</span></div><div class="art-caption">YOUR NEXT MOVE</div></div>
+        <div class="art-chip chip-one">♟ STRATEGY</div><div class="art-chip chip-two">♥ FRIENDS</div>
+      </div>
+    </section>
+
+    <section class="section games-section" id="gamesSection">
+      <div class="section-heading"><div><div class="eyebrow">CHOISIS TA TABLE</div><h2>La bibliothèque de jeux</h2><p>Des classiques pour commencer. D'autres jeux arriveront ensuite.</p></div><span class="section-count">01 — 03</span></div>
+      <div class="game-grid">
+        <article class="game-card featured"><div class="game-visual chess-visual"><div class="chess-glyph">♞</div><span class="visual-tag">STRATÉGIE</span></div><div class="game-info"><div><h3>Échecs</h3><p>Le classique intemporel. Défie un ami ou entraîne-toi contre un bot.</p></div><span class="game-status">DISPONIBLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="chess">Jouer aux échecs <span>→</span></button><button class="icon-btn" data-info="chess" aria-label="Informations">↗</button></div></article>
+        <article class="game-card"><div class="game-visual cards-visual"><div class="cards-stack"><span>♠</span><span>♥</span><span>♦</span></div><span class="visual-tag">CARTES</span></div><div class="game-info"><div><h3>Bataille</h3><p>Un jeu de cartes simple, rapide et accessible à tous.</p></div><span class="game-status">DISPONIBLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="war">Jouer à la bataille <span>→</span></button><button class="icon-btn" data-info="war" aria-label="Informations">↗</button></div></article>
+        <article class="game-card"><div class="game-visual tic-visual"><div class="tic-symbol">× <i>○</i></div><span class="visual-tag">RAPIDE</span></div><div class="game-info"><div><h3>Morpion</h3><p>Une petite partie tactique, parfaite pour une pause.</p></div><span class="game-status">DISPONIBLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="tictactoe">Jouer au morpion <span>→</span></button><button class="icon-btn" data-info="tictactoe" aria-label="Informations">↗</button></div></article>
+      </div>
+    </section>
+
+    <section class="section lobby-preview" id="lobbyPreview"><div class="section-heading"><div><div class="eyebrow">REJOINS LA COMMUNAUTÉ</div><h2>Les salons ouverts</h2><p>Retrouve des joueurs et lance une partie.</p></div><button class="btn btn-outline" id="viewAllRooms">Voir les salons →</button></div><div id="homeRooms" class="room-list"><div class="empty-state">Connecte-toi pour découvrir les salons disponibles.</div></div></section>
+
+    <section class="section lobby-view hidden" id="lobbyView"><div class="section-heading"><div><div class="eyebrow">MULTIJOUEUR</div><h2>Les salons</h2><p>Crée une table ou rejoins une partie existante.</p></div><button class="btn btn-primary" id="createRoom">＋ Créer un salon</button></div><div class="lobby-toolbar"><div class="filter-tabs"><button class="filter-tab active" data-filter="all">Tous</button><button class="filter-tab" data-filter="chess">Échecs</button><button class="filter-tab" data-filter="war">Bataille</button><button class="filter-tab" data-filter="tictactoe">Morpion</button></div><button class="btn btn-ghost btn-small" id="refreshRooms">↻ Actualiser</button></div><div id="roomsList" class="room-list"><div class="empty-state">Chargement des salons…</div></div></section>
+  </main>
+
+  <footer><a class="brand footer-brand" href="#"><span class="brand-mark">T</span><span>TABLETOP<span class="brand-light">WORLD</span></span></a><span>Jouer nous rapproche. © <span id="year"></span> Tabletop World</span><span class="footer-note">Une plateforme indépendante.</span></footer>
+
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Fermer">×</button><div id="modalContent"></div></section>
+  </div>
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
