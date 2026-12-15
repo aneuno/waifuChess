@@ -38,7 +38,7 @@ function showView(view) {
 
 async function refreshRooms() {
   if (!supabase) {
-    $("roomsList").innerHTML = `<div class="empty-state">Configure Supabase pour activer les salons. Consulte le fichier <strong>SUPABASE_SETUP.md</strong>.</div>`;
+    $("roomsList").innerHTML = `<div class="empty-state">Configure Supabase to enable rooms. See <strong>SUPABASE_SETUP.md</strong>.</div>`;
     $("homeRooms").innerHTML = `<div class="empty-state">Le site est prêt. Il manque uniquement la configuration Supabase.</div>`;
     return;
   }
@@ -47,7 +47,7 @@ async function refreshRooms() {
     renderRooms(rooms, $("roomsList"));
     renderRooms(rooms.slice(0, 3), $("homeRooms"));
   } catch (e) {
-    $("roomsList").innerHTML = `<div class="empty-state">Impossible de charger les salons : ${escapeHtml(e.message)}</div>`;
+    $("roomsList").innerHTML = `<div class="empty-state">Unable to load rooms: ${escapeHtml(e.message)}</div>`;
   }
 }
 function escapeHtml(s="") { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -55,7 +55,7 @@ function renderRooms(rooms, target) {
   if (!rooms.length) { target.innerHTML = `<div class="empty-state">No open rooms yet. Create the first one!</div>`; return; }
   const icons = { chess:"♞", war:"♥", tictactoe:"×" };
   const names = { chess:"Chess", war:"War", tictactoe:"Tic-Tac-Toe" };
-  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Privé" : "Public"} · ${escapeHtml(r.host_name || "Joueur")}</small></div><div class="room-meta">${r.player_count}/${r.max_players} joueurs</div><button class="btn btn-primary" data-join="${r.id}">Rejoindre</button></div>`).join("");
+  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Private" : "Public"} · ${escapeHtml(r.host_name || "Player")}</small></div><div class="room-meta">${r.player_count}/${r.max_players} players</div><button class="btn btn-primary" data-join="${r.id}">Join</button></div>`).join("");
   target.querySelectorAll("[data-join]").forEach(b => b.addEventListener("click", async () => {
     try { await joinRoom(b.dataset.join); const room = rooms.find(x => x.id === b.dataset.join); launchGame(room); }
     catch(e) { toast(e.message, "error"); }
@@ -69,7 +69,7 @@ async function refreshAccount() {
     $("openAuth").onclick = () => openAuthModal("login");
     $("openRegister").onclick = () => openAuthModal("register");
   } else {
-    const name = user.user_metadata?.username || user.email?.split("@")[0] || "Joueur";
+    const name = user.user_metadata?.username || user.email?.split("@")[0] || "Player";
     $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
     $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
@@ -107,8 +107,8 @@ function bindUI() {
     refreshRooms();
   });
   document.querySelectorAll(".game-start").forEach(b => b.onclick = () => {
-    if (b.dataset.game === "chess") showModal(`<div class="eyebrow">ÉCHECS</div><h2>Comment jouer ?</h2><p>Choisis de jouer contre un bot local ou de créer un salon multijoueur.</p><div class="form-stack"><button class="btn btn-primary" id="chessBot">Jouer contre le bot</button><button class="btn btn-outline" id="chessOnline">Créer un salon en ligne</button></div>`);
-    else if (b.dataset.game === "war" || b.dataset.game === "tictactoe") showModal(`<div class="eyebrow">NOUVELLE PARTIE</div><h2>${b.dataset.game === "war" ? "Bataille" : "Morpion"}</h2><p>Choisis un mode de jeu.</p><div class="form-stack"><button class="btn btn-primary" id="quickBot">Jouer contre le bot</button><button class="btn btn-outline" id="quickOnline">Créer un salon en ligne</button></div>`);
+    if (b.dataset.game === "chess") showModal(`<div class="eyebrow">CHESS</div><h2>How do you want to play?</h2><p>Play against a local bot or create an online room.</p><div class="form-stack"><button class="btn btn-primary" id="chessBot">Play against the bot</button><button class="btn btn-outline" id="chessOnline">Create an online room</button></div>`);
+    else if (b.dataset.game === "war" || b.dataset.game === "tictactoe") showModal(`<div class="eyebrow">NEW MATCH</div><h2>${b.dataset.game === "war" ? "War" : "Tic-Tac-Toe"}</h2><p>Choose a game mode.</p><div class="form-stack"><button class="btn btn-primary" id="quickBot">Play against the bot</button><button class="btn btn-outline" id="quickOnline">Create an online room</button></div>`);
     const game = b.dataset.game;
     const bot = $("chessBot") || $("quickBot");
     const online = $("chessOnline") || $("quickOnline");
