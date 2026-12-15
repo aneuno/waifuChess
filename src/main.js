@@ -74,11 +74,11 @@ async function refreshAccount() {
     $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
 }
-async function handleCreateRoom() {
+async function handleCreateRoom(defaultGame = "chess") {
   if (!supabase) return toast("Configure d'abord Supabase (guide dans le ZIP).", "error");
   const user = await getUser();
   if (!user) return openAuthModal("login");
-  showModal(`<div class="eyebrow">NOUVELLE PARTIE</div><h2>Créer un salon</h2><p>Choisis un jeu et invite tes amis à rejoindre ta table.</p><form id="createRoomForm" class="form-stack"><div class="field"><label for="roomName">Nom du salon</label><input id="roomName" maxlength="40" placeholder="Partie entre amis" required></div><div class="field"><label for="gameType">Jeu</label><select id="gameType"><option value="chess">Échecs (2 joueurs)</option><option value="war">Bataille (2 joueurs)</option><option value="tictactoe">Morpion (2 joueurs)</option></select></div><div class="field"><label for="roomPrivacy">Visibilité</label><select id="roomPrivacy"><option value="false">Public</option><option value="true">Privé (code d'invitation)</option></select></div><button class="btn btn-primary" type="submit">Créer la partie</button></form>`);
+  showModal(`<div class="eyebrow">NEW MATCH</div><h2>Create a room</h2><p>Choisis un jeu et invite tes amis à rejoindre ta table.</p><form id="createRoomForm" class="form-stack"><div class="field"><label for="roomName">Nom du salon</label><input id="roomName" maxlength="40" placeholder="Partie entre amis" required></div><div class="field"><label for="gameType">Jeu</label><select id="gameType"><option value="chess">Échecs (2 joueurs)</option><option value="war">Bataille (2 joueurs)</option><option value="tictactoe">Morpion (2 joueurs)</option></select></div><div class="field"><label for="roomPrivacy">Visibilité</label><select id="roomPrivacy"><option value="false">Public</option><option value="true">Privé (code d'invitation)</option></select></div><button class="btn btn-primary" type="submit">Créer la partie</button></form>`);
   $("createRoomForm").onsubmit = async e => {
     e.preventDefault();
     try { const room = await createRoom({ name:$("roomName").value, game_type:$("gameType").value, is_private:$("roomPrivacy").value === "true" }); closeModal(); launchGame(room); refreshRooms(); }
@@ -113,7 +113,7 @@ function bindUI() {
     const bot = $("chessBot") || $("quickBot");
     const online = $("chessOnline") || $("quickOnline");
     if (bot) bot.onclick = () => { closeModal(); launchGame({ game_type:game, local_bot:true, name:"Bot match" }); };
-    if (online) online.onclick = async () => { closeModal(); $("gameType").value = game; await handleCreateRoom(); };
+    if (online) online.onclick = async () => { closeModal(); await handleCreateRoom(game); };
   });
   $("mobileMenu").onclick = () => showView(document.querySelector(".lobby-view").classList.contains("hidden") ? "lobby" : "home");
 }
