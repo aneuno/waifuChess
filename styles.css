@@ -52,3 +52,5 @@
 .inventory-item>span{font-size:12px;color:#d6c3ff}
 @media(max-width:850px){.collection-actions{grid-template-columns:repeat(2,1fr)}.summon-grid{grid-template-columns:1fr}.summon-art{height:110px}.summon-card-body p{min-height:0}.summon-modal{max-width:620px}}
 @media(max-width:600px){.collection-actions{grid-template-columns:1fr 1fr}.collection-tile{min-height:120px;padding:15px}.collection-tile strong{font-size:13px}.inventory-list{grid-template-columns:1fr}.summon-heading{align-items:flex-start}.gem-balance{min-width:85px}}
+
+.summon-card.featured-banner{border-color:#b69affaa;box-shadow:0 0 0 1px #a78bfa22,0 16px 40px #0006}.summon-card.featured-banner .summon-art{filter:brightness(1.16)}
