@@ -21,6 +21,10 @@ export function showModal(html, extraClass = "") {
   $("modalBackdrop").querySelector(".modal").className = `modal ${extraClass}`;
 }
 export function closeModal() {
+  const modal = $("modalBackdrop").querySelector(".modal");
+  if (modal?.classList.contains("game-modal")) {
+    window.dispatchEvent(new Event("waifuchess:exit-game"));
+  }
   $("modalBackdrop").classList.add("hidden");
   $("modalContent").innerHTML = "";
 }
