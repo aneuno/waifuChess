@@ -5,7 +5,7 @@ const rarityOrder = { UR:0, SSR:1, SR:2, R:3 };
 const rarityName = { UR:"Ultra Rare", SSR:"Super Rare", SR:"Rare+", R:"Rare" };
 const safe = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-export async function openSummons() {
+export async function openSummons(defaultBanner = "waifu") {
   try {
     const data = await getGachaData();
     const bannerInfo = {
