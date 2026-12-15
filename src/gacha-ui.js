@@ -17,7 +17,10 @@ export async function openSummons(defaultBanner = "waifu") {
       const banner = data.banners.find(x=>x.banner_type===type);
       const rates = data.rates.filter(x=>x.banner_type===type).sort((a,b)=>(rarityOrder[a.rarity]??9)-(rarityOrder[b.rarity]??9));
       const info = bannerInfo[type];
-      return `<article class="summon-card summon-${type}"><div class="summon-art"><span>${type==="waifu"?"✦":type==="skin"?"❖":"▧"}</span><small>LIMITLESS COLLECTION</small></div><div class="summon-card-body"><h3>${info.title}</h3><p>${info.desc}</p><div class="rates">${rates.map(r=>`<span class="rarity-${r.rarity}">${r.rarity} ${Number(r.rate).toFixed(0)}%</span>`).join("")}</div><button class="btn btn-primary" data-summon="${type}" ${!banner?"disabled":""}>Summon · ${banner?.cost ?? info.cost} ✦</button></div></article>`;
+      const pool = type==="waifu" ? data.waifus : type==="skin" ? data.skins : data.cards;
+      const poolReady = rates.length > 0 && rates.filter(r=>Number(r.rate)>0).every(r=>pool.some(item=>item.rarity===r.rarity));
+      const unavailable = !banner || !poolReady;
+      return `<article class="summon-card summon-${type}"><div class="summon-art"><span>${type==="waifu"?"✦":type==="skin"?"❖":"▧"}</span><small>LIMITLESS COLLECTION</small></div><div class="summon-card-body"><h3>${info.title}</h3><p>${info.desc}</p><div class="rates">${rates.map(r=>`<span class="rarity-${r.rarity}">${r.rarity} ${Number(r.rate).toFixed(0)}%</span>`).join("")}</div><button class="btn btn-primary" data-summon="${type}" ${unavailable?"disabled":""}>${unavailable?"Catalog coming soon":`Summon · ${banner.cost} ✦`}</button></div></article>`;
     }).join("");
     showModal(`<div class="summon-heading"><div><div class="eyebrow">THE COLLECTION</div><h2>Summon banners</h2><p>Every summon is processed securely. Your gems and rewards are saved to your account.</p></div><div class="gem-balance">✦ <strong>${data.gems}</strong><small>GEMS</small></div></div><div class="summon-grid">${banners}</div><p class="summon-note">Rates are displayed before every summon. Character and item pools will appear as soon as the catalog is populated.</p>`,"game-modal summon-modal");
     document.querySelectorAll("[data-summon]").forEach(button=>button.onclick=async()=>{
