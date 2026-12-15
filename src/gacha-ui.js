@@ -27,7 +27,7 @@ export async function openSummons(defaultBanner = "waifu") {
         const pool=[...data.waifus,...data.skins,...data.cards];
         const item=pool.find(x=>x.id===result.item_id);
         showModal(`<div class="eyebrow">SUMMON RESULT</div><h2 class="rarity-${safe(result.rarity)}">${safe(rarityName[result.rarity]||result.rarity)}!</h2><div class="summon-result"><div class="result-art">${item?.image_url?`<img src="${safe(item.image_url)}" alt="">`:"✦"}</div><h3>${safe(item?.name||"New collection item")}</h3><p>${result.duplicate?"Duplicate acquired · Quantity increased":"Added to your collection"}</p><strong>✦ ${result.gems_remaining} gems remaining</strong></div><button class="btn btn-primary" id="summonAgain">Back to banners</button>`,"game-modal summon-modal");
-        document.getElementById("summonAgain").onclick=openSummons;
+        document.getElementById("summonAgain").onclick=()=>openSummons();
       } catch(error) { toast(error.message,"error"); button.disabled=false; }
     });
   } catch(error) { toast(error.message,"error"); }
