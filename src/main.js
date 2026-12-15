@@ -75,10 +75,10 @@ async function refreshAccount() {
   }
 }
 async function handleCreateRoom(defaultGame = "chess") {
-  if (!supabase) return toast("Configure d'abord Supabase (guide dans le ZIP).", "error");
+  if (!supabase) return toast("Configure Supabase to enable online rooms.", "error");
   const user = await getUser();
   if (!user) return openAuthModal("login");
-  showModal(`<div class="eyebrow">NEW MATCH</div><h2>Create a room</h2><p>Choisis un jeu et invite tes amis à rejoindre ta table.</p><form id="createRoomForm" class="form-stack"><div class="field"><label for="roomName">Nom du salon</label><input id="roomName" maxlength="40" placeholder="Partie entre amis" required></div><div class="field"><label for="gameType">Jeu</label><select id="gameType"><option value="chess">Échecs (2 joueurs)</option><option value="war">Bataille (2 joueurs)</option><option value="tictactoe">Morpion (2 joueurs)</option></select></div><div class="field"><label for="roomPrivacy">Visibilité</label><select id="roomPrivacy"><option value="false">Public</option><option value="true">Privé (code d'invitation)</option></select></div><button class="btn btn-primary" type="submit">Créer la partie</button></form>`);
+  showModal(`<div class="eyebrow">NEW MATCH</div><h2>Create a room</h2><p>Choose a game and invite your friends to join.</p><form id="createRoomForm" class="form-stack"><div class="field"><label for="roomName">Room name</label><input id="roomName" maxlength="40" placeholder="Friends match" required></div><div class="field"><label for="gameType">Game</label><select id="gameType"><option value="chess" ${defaultGame === "chess" ? "selected" : ""}>Chess (2 players)</option><option value="war" ${defaultGame === "war" ? "selected" : ""}>War (2 players)</option><option value="tictactoe" ${defaultGame === "tictactoe" ? "selected" : ""}>Tic-Tac-Toe (2 players)</option></select></div><div class="field"><label for="roomPrivacy">Visibility</label><select id="roomPrivacy"><option value="false">Public</option><option value="true">Private</option></select></div><button class="btn btn-primary" type="submit">Create match</button></form>`);
   $("createRoomForm").onsubmit = async e => {
     e.preventDefault();
     try { const room = await createRoom({ name:$("roomName").value, game_type:$("gameType").value, is_private:$("roomPrivacy").value === "true" }); closeModal(); launchGame(room); refreshRooms(); }
