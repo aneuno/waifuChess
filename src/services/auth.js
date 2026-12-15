@@ -28,12 +28,12 @@ export function openAuthModal(mode = "login") {
         const username = document.getElementById("username").value.trim();
         const { data, error } = await supabase.auth.signUp({ email, password, options:{ data:{ username } } });
         if (error) throw error;
-        if (!data.session) toast("Compte créé. Check your email to confirm your registration.");
+        if (!data.session) toast("Account created. Check your email to confirm your registration.");
         else toast("Welcome to WaifuChess!");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        toast("Log in réussie !");
+        toast("Successfully signed in!");
       }
       closeModal();
     } catch (err) { toast(err.message, "error"); }
