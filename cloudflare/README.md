@@ -10,6 +10,7 @@ This is a progressive migration. It does not delete Supabase or alter existing a
 - Cloudflare Workers issues short-lived signed connection tickets.
 - One SQLite-backed Durable Object per chess room owns the live FEN/version, validates moves with `chess.js`, and broadcasts them over hibernatable WebSockets.
 - The frontend adapter is in `src/services/chess-realtime.js`; only multiplayer chess uses it. Tic-tac-toe, War, profiles, friends, and cosmetics continue using their existing Supabase paths.
+- The existing 20-second room-presence heartbeat is intentionally retained in this first cut so the current 90-second stale-room cleanup behavior is not weakened. That still creates Supabase presence traffic; it should be optimized separately after the WebSocket path has passed real two-account tests.
 
 The Supabase access token is used only for the HTTPS ticket request. It is not put in the WebSocket URL or forwarded to the Durable Object. The WebSocket URL contains only a 30-second HMAC-signed ticket.
 
