@@ -88,7 +88,8 @@ export async function launchGame(room) {
 function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsBySeat=null}) {
   const initialFen = state?.state?.fen;
   const chess = new Chess(initialFen && initialFen !== "start" ? initialFen : undefined);
-  let selected = null, legal = [], busy = false;
+  let selected = null, legal = [], busy = false, pendingPromotion = null;
+  let moveHistory = [];
   let stateVersion = Number(state?.version || 0);
   // A room UUID is random. Its first hex digit deterministically assigns
   // one of the two seats to White, so both clients always agree.
@@ -101,10 +102,51 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
   const whiteName = local ? (myColor === "w" ? "You" : "Bot") : (whitePlayer?.profiles?.username || "Waiting…");
   const blackName = local ? (myColor === "b" ? "You" : "Bot") : (blackPlayer?.profiles?.username || "Waiting…");
   const isMyTurn = () => chess.turn() === myColor;
-  showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><div class="game-player-line"><span class="side-label white-side-label">WHITE</span>${playerProfileButton(whitePlayer?.user_id,whitePlayer?.profiles,whiteName)}</div><div class="game-player-line"><span class="side-label black-side-label">BLACK</span>${playerProfileButton(blackPlayer?.user_id,blackPlayer?.profiles,blackName)}</div><div class="game-status-line" id="chessStatus"></div>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
+  showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout chess-game-layout"><div class="chess-board-column"><div id="chessBoard" class="board"></div></div><aside class="game-side chess-game-side"><section class="chess-players"><h3>PLAYERS</h3><div class="game-player-line"><span class="side-label white-side-label">WHITE</span>${playerProfileButton(whitePlayer?.user_id,whitePlayer?.profiles,whiteName)}</div><div class="game-player-line"><span class="side-label black-side-label">BLACK</span>${playerProfileButton(blackPlayer?.user_id,blackPlayer?.profiles,blackName)}</div><div class="game-status-line" id="chessStatus"></div>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</section><section class="chess-promotion-panel" id="promotionPanel" hidden><h3>Promote pawn</h3><p>Choose the piece you want.</p><div class="promotion-options"><button type="button" data-promotion="q"><span>♕</span><small>Queen</small></button><button type="button" data-promotion="r"><span>♖</span><small>Rook</small></button><button type="button" data-promotion="b"><span>♗</span><small>Bishop</small></button><button type="button" data-promotion="n"><span>♘</span><small>Knight</small></button></div></section><section class="chess-history"><div class="chess-history-heading"><h3>MOVE HISTORY</h3><span id="moveCount">0</span></div><ol id="chessMoveHistory"><li class="history-empty">Moves will appear here.</li></ol></section></aside></div>`, "game-modal");
   bindProfileButtons();
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
-  if(local) document.getElementById("resetChess").onclick=()=>{chess.reset();draw();if(botColor==="w")setTimeout(botMove,350);};
+  if(local) document.getElementById("resetChess").onclick=()=>{chess.reset();moveHistory=[];pendingPromotion=null;document.getElementById("promotionPanel").hidden=true;draw();if(botColor==="w")setTimeout(botMove,350);};
+  document.querySelectorAll("#promotionPanel [data-promotion]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (!pendingPromotion || busy) return;
+      const { from, to } = pendingPromotion;
+      pendingPromotion = null;
+      document.getElementById("promotionPanel").hidden = true;
+      completeMove(from, to, button.dataset.promotion);
+    });
+  });
+  function renderMoveHistory() {
+    const list = document.getElementById("chessMoveHistory");
+    const count = document.getElementById("moveCount");
+    if (!list || !count) return;
+    count.textContent = String(moveHistory.length);
+    if (!moveHistory.length) {
+      list.innerHTML = '<li class="history-empty">Moves will appear here.</li>';
+      return;
+    }
+    list.innerHTML = "";
+    for (let i=0;i<moveHistory.length;i+=2) {
+      const row=document.createElement("li");
+      row.className="chess-history-row";
+      const number=document.createElement("span");
+      number.className="chess-move-number";
+      number.textContent=String(Math.floor(i/2)+1)+".";
+      const white=document.createElement("span");
+      white.textContent=moveHistory[i]?.notation || "";
+      const black=document.createElement("span");
+      black.textContent=moveHistory[i+1]?.notation || "…";
+      row.append(number,white,black);
+      list.append(row);
+    }
+    list.scrollTop=list.scrollHeight;
+  }
+  async function refreshMoveHistory() {
+    if (local || !supabase) return;
+    const {data,error}=await supabase.from("chess_move_history").select("move_number,notation").eq("room_id",room.id).order("move_number");
+    if (error) { console.warn("Unable to load chess move history:",error.message); return; }
+    moveHistory=data||[];
+    renderMoveHistory();
+  }
   function draw(animateMove=null) {
     const board = document.getElementById("chessBoard"); if(!board) return;
     const sourceSquare = animateMove?.from ? board.querySelector(`[data-square="${animateMove.from}"]`) : null;
@@ -146,17 +188,44 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
     }
     const status=chess.isCheckmate()?"Checkmate.":chess.isDraw()?"Draw.":chess.isCheck()?"Check!":`Turn: ${chess.turn()==="w"?"White":"Black"}.`;
     document.getElementById("chessStatus").textContent=`${status} ${isMyTurn()?"Your turn.":"Waiting for your opponent."}`;
+    renderMoveHistory();
   }
   async function clickSquare(sq) {
     if(busy||chess.isGameOver()||!isMyTurn()) return;
     const piece=chess.get(sq);
     if(selected && legal.includes(sq)) {
-      const move=chess.move({from:selected,to:sq,promotion:"q"}); selected=null; legal=[];
-      if(move) { if(local) {draw(move); if(!chess.isGameOver()) setTimeout(botMove,350);} else await sendMove(chess.fen(),move); }
+      const movingPiece=chess.get(selected);
+      const promotes=movingPiece?.type==="p" && ((movingPiece.color==="w" && sq.endsWith("8")) || (movingPiece.color==="b" && sq.endsWith("1")));
+      if (promotes) {
+        pendingPromotion={from:selected,to:sq};
+        document.getElementById("promotionPanel").hidden=false;
+        document.getElementById("promotionPanel").scrollIntoView({block:"nearest",behavior:"smooth"});
+        return;
+      }
+      const from=selected;selected=null;legal=[];
+      await completeMove(from,sq,null);
       return;
     }
     if(piece && piece.color===myColor) {selected=sq;legal=chess.moves({square:sq,verbose:true}).map(m=>m.to);} else {selected=null;legal=[];}
     draw();
+  }
+  async function completeMove(from,to,promotion) {
+    let move;
+    try {
+      move=chess.move({from,to,...(promotion?{promotion}:{})});
+    } catch { move=null; }
+    selected=null;legal=[];
+    if (!move) { draw(); return; }
+    if (local) {
+      moveHistory.push({notation:toFrenchNotation(move.san)});
+      draw(move);
+      if(!chess.isGameOver()) setTimeout(botMove,350);
+    } else {
+      await sendMove(chess.fen(),move);
+    }
+  }
+  function toFrenchNotation(san) {
+    return String(san).replace(/^K/,"R").replace(/^Q/,"D").replace(/^R/,"T").replace(/^B/,"F").replace(/^N/,"C").replace(/=Q/,"=D").replace(/=R/,"=T").replace(/=B/,"=F").replace(/=N/,"=C");
   }
   async function sendMove(_fen,move) {
     busy=true;
@@ -169,7 +238,10 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
       if(!data?.state?.fen) throw new Error("The server returned an invalid chess state.");
       chess.load(data.state.fen);
       stateVersion=Number(data.version ?? stateVersion+1);
-      selected=null;legal=[];draw(move);
+      selected=null;legal=[];
+      if (data.move) moveHistory.push({notation:toFrenchNotation(data.move)});
+      draw(move);
+      void refreshMoveHistory();
     } catch(e) {
       // Restore the last server-confirmed position after a rejected move.
       const {data:latest,error:readError}=await supabase.from("game_states").select("state,version").eq("room_id",room.id).single();
@@ -200,6 +272,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
             }
           }
           selected=null;legal=[];draw(changedMove);
+          void refreshMoveHistory();
         } catch {}
       }
     }).subscribe();
@@ -245,9 +318,11 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
     const choice = chooseBotChessMove(chess);
     if (!choice) return;
     const move=chess.move({ from:choice.from, to:choice.to, promotion:choice.promotion || "q" });
+    moveHistory.push({notation:toFrenchNotation(move.san)});
     draw(move);
   }
   draw();
+  if(!local) void refreshMoveHistory();
   if(local && botColor==="w") setTimeout(botMove,350);
 }
 
