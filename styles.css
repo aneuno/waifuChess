@@ -986,3 +986,21 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
   text-shadow:0 1px 2px #17131dcc,0 0 4px #17131d99;
   font-weight:600;
 }
+
+
+/* Keep chess history inside the board-height side panel. */
+.game-modal .chess-game-layout{height:calc(100dvh - 115px);min-height:0}
+.game-modal .chess-board-column{min-height:0}
+.game-modal .chess-game-side{height:100%;min-height:0;max-height:100%}
+.game-modal .chess-history{flex:1 1 0;min-height:0;max-height:100%;overflow:hidden}
+.game-modal .chess-history ol{flex:1 1 0;min-height:0;max-height:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;}
+@media(max-width:850px){
+ .game-modal .chess-game-layout{height:auto;min-height:0}
+ .game-modal .chess-game-side{height:auto;max-height:none}
+ .game-modal .chess-history{flex:0 1 auto;min-height:0;max-height:260px}
+ .game-modal .chess-history ol{flex:1 1 auto;min-height:0;max-height:210px}
+}
+@media(max-width:520px){
+ .game-modal .chess-history{max-height:210px}
+ .game-modal .chess-history ol{max-height:150px}
+}
