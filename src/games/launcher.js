@@ -6,7 +6,7 @@ import { joinRoom } from "../services/rooms.js";
 import { getDefaultChessSkin, getDefaultCardAppearance, getRoomChessSkins } from "../services/cosmetics.js";
 import { avatarMarkup, openPlayerProfile } from "../profile-ui.js";
 import {
-  cloudflareEnabled, getCloudflareRoom, connectCloudflareRoom, leaveCloudflareRoom
+  cloudflareEnabled, getCloudflareRoom, connectCloudflareRoom
 } from "../services/cloudflare.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
@@ -42,10 +42,7 @@ async function leaveActiveRoom(roomId = activeRoomId) {
     activeSocket = null;
   }
 
-  if (roomId && activeBackend === "cloudflare") {
-    try { await leaveCloudflareRoom(roomId); }
-    catch (error) { console.warn("Cloudflare room leave failed:", error.message); }
-  } else if (roomId && supabase) {
+  if (roomId && activeBackend !== "cloudflare" && supabase) {
     const { error } = await supabase.rpc("leave_game_room", { p_room_id: roomId });
     if (error) toast(error.message, "error");
   }
