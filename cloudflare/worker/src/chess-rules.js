@@ -25,11 +25,16 @@ export function applyChessMove({ game, seat, move, expectedVersion }) {
   const expectedSeat = chess.turn() === "w" ? whiteSeatForRoom(game.roomId) : 1 - whiteSeatForRoom(game.roomId);
   if (Number(seat) !== expectedSeat) throw new Error("It is not your turn");
 
-  const played = chess.move({
-    from: move.from,
-    to: move.to,
-    ...(move.promotion ? { promotion: move.promotion } : {})
-  });
+  let played;
+  try {
+    played = chess.move({
+      from: move.from,
+      to: move.to,
+      ...(move.promotion ? { promotion: move.promotion } : {})
+    });
+  } catch {
+    throw new Error("Illegal move");
+  }
   if (!played) throw new Error("Illegal move");
 
   return {
