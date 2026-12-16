@@ -100,3 +100,7 @@ export async function connectGameServerRoom(roomId) {
     }, { once: true });
   });
 }
+
+export function getGameServerRoomSkins(roomId) {
+  return gameServerRequest("/api/rooms/" + encodeURIComponent(roomId) + "/skins");
+}
