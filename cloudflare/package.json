@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "node --check src/index.js && node --check ../src/services/cloudflare.js && node --check ../src/services/rooms.js && node --check ../src/games/launcher.js && node --check ../src/main.js"
+    "check": "node --check src/index.js && node --check ../server/src/index.js && node --check ../src/services/game-server.js && node --check ../src/services/rooms.js && node --check ../src/games/launcher.js && node --check ../src/main.js"
   },
   "dependencies": {
     "chess.js": "1.4.0"
