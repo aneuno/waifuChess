@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "banners": {
+    "skin": {
+      "cost": 120,
+      "rates": [
+        {
+          "rarity": "R",
+          "rate": 60
+        },
+        {
+          "rarity": "SR",
+          "rate": 30
+        },
+        {
+          "rarity": "SSR",
+          "rate": 9
+        },
+        {
+          "rarity": "UR",
+          "rate": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "first-character",
+          "name": "First Character",
+          "image_url": "https://i.pinimg.com/736x/b8/12/f8/b812f8da4667fbc24235e6b5b73a977b.jpg",
+          "piece_type": "all",
+          "rarity": "R",
+          "enabled": true
+        }
+      ]
+    },
+    "card": {
+      "cost": 100,
+      "rates": [
+        {
+          "rarity": "R",
+          "rate": 60
+        },
+        {
+          "rarity": "SR",
+          "rate": 30
+        },
+        {
+          "rarity": "SSR",
+          "rate": 9
+        },
+        {
+          "rarity": "UR",
+          "rate": 1
+        }
+      ],
+      "items": []
+    }
+  }
+}
