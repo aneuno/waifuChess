@@ -38,7 +38,8 @@ as $function$
     select
       count(*)::integer as player_count,
       count(distinct rp.seat)::integer as distinct_seats,
-      count(distinct rp.user_id)::integer as distinct_users
+      count(distinct rp.user_id)::integer as distinct_users,
+      bool_and(rp.seat in (0, 1)) as valid_seats
     from public.room_players rp
     where rp.room_id = r.id
   ) counts
@@ -50,6 +51,7 @@ as $function$
     and counts.player_count between 1 and 2
     and counts.distinct_seats = counts.player_count
     and counts.distinct_users = counts.player_count
+    and counts.valid_seats
     and (r.status <> 'playing' or counts.player_count = 2);
 $function$;
 
