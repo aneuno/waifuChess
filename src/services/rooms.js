@@ -55,8 +55,8 @@ export async function createRoom({ name, game_type, is_private }) {
   return { ...data, backend: "supabase" };
 }
 
-export async function joinRoom(roomId) {
-  if (cloudflareEnabled) {
+export async function joinRoom(roomId, gameType = "chess", backend = null) {
+  if (cloudflareEnabled && (backend === "cloudflare" || gameType === "chess")) {
     try {
       return await joinCloudflareRoom(roomId);
     } catch (error) {
