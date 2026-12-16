@@ -7,7 +7,7 @@
   <meta name="description" content="WaifuChess — online chess and card games with customizable piece and card appearances.">
   <title>WaifuChess</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=profiles-full-page-2">
+  <link rel="stylesheet" href="./styles.css?v=friends-system-1">
 </head>
 <body>
   <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
@@ -18,6 +18,10 @@
       <button class="sidebar-link active" data-view="home"><span class="sidebar-icon">⌂</span><span>Home</span></button>
       <button class="sidebar-link" data-view="lobby"><span class="sidebar-icon">♟</span><span>Play online</span></button>
       <button class="sidebar-link" data-view="games"><span class="sidebar-icon">♞</span><span>Game modes</span></button>
+    </nav>
+    <div class="sidebar-label">SOCIAL</div>
+    <nav class="sidebar-nav">
+      <button class="sidebar-link" data-view="friends" title="Friends"><span class="sidebar-icon">♧</span><span>Friends</span></button>
     </nav>
     <div class="sidebar-label">COLLECTION</div>
     <nav class="sidebar-nav">
@@ -58,6 +62,7 @@
       <div class="section-heading"><div><h2>Cosmetics</h2><p>Browse chess piece skins and card appearances.</p></div></div>
       <div id="cosmeticsContent"><div class="empty-state">Loading cosmetics…</div></div>
     </section>
+    <section class="section friends-view hidden" id="friendsView"><div class="section-heading"><div><h2>Friends</h2><p>Find players, manage requests and build your community.</p></div></div><div id="friendsContent"><div class="empty-state">Loading friends…</div></div></section>
     <section class="section collection-view hidden" id="collectionView">
       <div class="section-heading"><div><h2>My collection</h2><p>Your available cosmetic items.</p></div></div>
       <div id="collectionContent"><div class="empty-state">Loading your collection…</div></div>
@@ -68,6 +73,6 @@
   <footer><a class="brand footer-brand" href="#"><span class="brand-mark">W</span><span>WAIFU<span class="brand-light">CHESS</span></span></a><span>© <span id="year"></span> WaifuChess</span><span class="footer-note">An independent community project.</span></footer>
   <div class="modal-backdrop hidden" id="modalBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Close">×</button><div id="modalContent"></div></section></div>
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-  <script type="module" src="./src/main.js?v=profiles-full-page-2"></script>
+  <script type="module" src="./src/main.js?v=friends-system-1"></script>
 </body>
 </html>
