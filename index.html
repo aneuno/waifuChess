@@ -7,7 +7,7 @@
   <meta name="description" content="WaifuChess — online chess and card games with customizable piece and card appearances.">
   <title>WaifuChess</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=mobile-1">
+  <link rel="stylesheet" href="./styles.css?v=views-2">
 </head>
 <body>
   <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
@@ -37,7 +37,7 @@
     <section class="hero" id="homeView">
       <div class="hero-copy">
         <h1 class="hero-title">WaifuChess</h1>
-        <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroPlay">Play chess <span>↗</span></button></div>
+        <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroPlay">Game modes <span>↗</span></button></div>
       </div>
       <div class="hero-art">
         <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
@@ -47,7 +47,7 @@
       </div>
     </section>
     <section class="section games-section hidden" id="gamesSection">
-      <div class="section-heading"><div><h2>Chess arena</h2></div></div>
+      <div class="section-heading"><div><h2>Game modes</h2><p>Choose a game to play solo or online with friends.</p></div></div>
       <div class="game-grid">
         <article class="game-card featured"><div class="game-visual chess-visual"><div class="chess-glyph">♞</div><span class="visual-tag">STRATEGY</span></div><div class="game-info"><div><h3>Chess</h3><p>Challenge a friend online or sharpen your skills against a local bot.</p></div><span class="game-status">AVAILABLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="chess">Play chess <span>→</span></button></div></article>
         <article class="game-card"><div class="game-visual cards-visual"><div class="cards-stack"><span>♠</span><span>♥</span><span>♦</span></div><span class="visual-tag">CARD GAME</span></div><div class="game-info"><div><h3>War</h3><p>A quick and simple card game to play with another player.</p></div><span class="game-status">AVAILABLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="war">Play War <span>→</span></button></div></article>
@@ -68,6 +68,6 @@
   <footer><a class="brand footer-brand" href="#"><span class="brand-mark">W</span><span>WAIFU<span class="brand-light">CHESS</span></span></a><span>© <span id="year"></span> WaifuChess</span><span class="footer-note">An independent community project.</span></footer>
   <div class="modal-backdrop hidden" id="modalBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Close">×</button><div id="modalContent"></div></section></div>
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-  <script type="module" src="./src/main.js?v=mobile-1"></script>
+  <script type="module" src="./src/main.js?v=views-2"></script>
 </body>
 </html>
