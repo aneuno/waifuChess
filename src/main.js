@@ -4,6 +4,7 @@ import { listRooms, createRoom, joinRoom, subscribeRooms } from "./services/room
 import { launchGame } from "./games/launcher.js";
 import { openCosmeticsPage, openCollectionPage } from "./cosmetics-ui.js";
 import { preloadCosmetics } from "./services/cosmetics.js";
+import { getProfile, avatarMarkup, openPlayerProfile } from "./profile-ui.js";
 
 // Detect the device layout without changing any game or account behavior.
 function updateDeviceLayout() {
@@ -94,7 +95,8 @@ function renderRooms(rooms, target) {
   if (!rooms.length) { target.innerHTML = `<div class="empty-state">No open rooms yet. Create the first one!</div>`; return; }
   const icons = { chess:"♞", war:"♥", tictactoe:"×" };
   const names = { chess:"Chess", war:"War", tictactoe:"Tic-Tac-Toe" };
-  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Private" : "Public"} · ${escapeHtml(r.host_name || "Player")}</small></div><div class="room-meta">${r.player_count}/${r.max_players} players</div><button class="btn btn-primary" data-join="${r.id}">Join</button></div>`).join("");
+  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Private" : "Public"} · Host: <button class="inline-profile-link" data-profile-id="${r.host_id}">${escapeHtml(r.host_name || "Player")}</button></small></div><div class="room-meta">${r.player_count}/${r.max_players} players</div><button class="btn btn-primary" data-join="${r.id}">Join</button></div>`).join("");
+  target.querySelectorAll("[data-profile-id]").forEach(b => b.addEventListener("click", () => openPlayerProfile(b.dataset.profileId)));
   target.querySelectorAll("[data-join]").forEach(b => b.addEventListener("click", async () => {
     try { await joinRoom(b.dataset.join); const room = rooms.find(x => x.id === b.dataset.join); launchGame(room); }
     catch(e) { toast(e.message, "error"); }
@@ -121,8 +123,10 @@ async function refreshAccount() {
   if (!user) {
     renderSignedOutAccount();
   } else {
-    const name = user.user_metadata?.username || user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.user_metadata?.full_name || user.user_metadata?.name || (user.email && !user.email.endsWith("@waifuchess.invalid") ? user.email.split("@")[0] : "Player");
-    $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
+    const profile = await getProfile(user.id).catch(error => { console.warn("Unable to load player profile:", error.message); return null; });
+    const name = profile?.username || user.user_metadata?.username || user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.user_metadata?.full_name || user.user_metadata?.name || (user.email && !user.email.endsWith("@waifuchess.invalid") ? user.email.split("@")[0] : "Player");
+    $("accountArea").innerHTML = `<button class="account-profile-trigger" id="openOwnProfile" title="View your profile">${avatarMarkup(profile || { provider_avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture }, 34)}<span>${escapeHtml(name)}</span></button><button class="btn btn-ghost" id="logout">Log out</button>`;
+    $("openOwnProfile").onclick = () => openPlayerProfile(user.id);
     $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
 }
