@@ -6,8 +6,8 @@ import { joinRoom } from "../services/rooms.js";
 import { getDefaultChessSkin, getDefaultCardAppearance, getRoomChessSkins } from "../services/cosmetics.js";
 import { avatarMarkup, openPlayerProfile } from "../profile-ui.js";
 import {
-  cloudflareEnabled, getCloudflareRoom, connectCloudflareRoom
-} from "../services/cloudflare.js";
+  gameServerEnabled, getGameServerRoom, connectGameServerRoom, leaveGameServerRoom
+} from "../services/game-server.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
 const files = "abcdefgh";
@@ -42,7 +42,10 @@ async function leaveActiveRoom(roomId = activeRoomId) {
     activeSocket = null;
   }
 
-  if (roomId && activeBackend !== "cloudflare" && supabase) {
+  if (roomId && activeBackend === "game-server") {
+    try { await leaveGameServerRoom(roomId); }
+    catch (error) { console.warn("Game server room leave failed:", error.message); }
+  } else if (roomId && supabase) {
     const { error } = await supabase.rpc("leave_game_room", { p_room_id: roomId });
     if (error) toast(error.message, "error");
   }
@@ -67,14 +70,14 @@ window.addEventListener("waifuchess:exit-game", () => {
   if (activeRoomId) void leaveActiveRoom(activeRoomId);
 });
 
-async function launchCloudflareChess(room) {
+async function launchGameServerChess(room) {
   const user = await getUser();
   if (!user) throw new Error("Sign in to join a match.");
 
-  let details = await getCloudflareRoom(room.id);
+  let details = await getGameServerRoom(room.id);
   if (!details.players?.some(player => player.user_id === user.id)) {
-    await joinRoom(room.id, "chess", "cloudflare");
-    details = await getCloudflareRoom(room.id);
+    await joinRoom(room.id, "chess", "game-server");
+    details = await getGameServerRoom(room.id);
   }
 
   const playerIds = (details.players || []).map(player => player.user_id);
@@ -96,12 +99,12 @@ async function launchCloudflareChess(room) {
   try { chessSkinsBySeat = await getRoomChessSkins(room.id); }
   catch (error) { console.warn("Unable to load room chess skins:", error.message); }
 
-  const socket = await connectCloudflareRoom(room.id);
+  const socket = await connectGameServerRoom(room.id);
   activeSocket = socket;
   activeRoomId = room.id;
-  activeBackend = "cloudflare";
+  activeBackend = "game-server";
   renderChess({
-    room: { ...details.room, ...room, backend: "cloudflare" },
+    room: { ...details.room, ...room, backend: "game-server" },
     state: details.state,
     seat: players.find(player => player.user_id === user.id)?.seat ?? 0,
     players,
@@ -115,8 +118,8 @@ export async function launchGame(room) {
   if (activeRoomId && activeRoomId !== room.id) await leaveActiveRoom(activeRoomId);
   if (activeChannel) { await supabase?.removeChannel(activeChannel); activeChannel = null; }
   if (room.local_bot) return launchLocalGame(room.game_type);
-  if (cloudflareEnabled && room.game_type === "chess") {
-    try { await launchCloudflareChess(room); }
+  if (gameServerEnabled && room.game_type === "chess") {
+    try { await launchGameServerChess(room); }
     catch (error) { toast(error.message, "error"); }
     return;
   }
@@ -267,7 +270,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
       if (message.type === "error") {
         busy=false;
         pendingCloudMove=null;
-        void getCloudflareRoom(room.id).then(latest => {
+        void getGameServerRoom(room.id).then(latest => {
           const fen=latest.state?.state?.fen;
           if (fen) { chess.load(fen); stateVersion=Number(latest.state.version||0); }
           selected=null;legal=[];draw();
