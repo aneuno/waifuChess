@@ -37,12 +37,18 @@ export async function openPlayerProfile(userId) {
     if (!profile) throw new Error("This player profile is unavailable.");
     const ownProfile = authData.user?.id === profile.id;
     const friendRelation = ownProfile ? null : await getFriendRelation(userId);
-    const { data: statsData, error: statsError } = await supabase.from("player_chess_stats")
-      .select("games_played,wins,losses,draws,elo")
-      .eq("user_id", userId).maybeSingle();
-    if (statsError) throw statsError;
-    const stats = statsData || { games_played:0, wins:0, losses:0, draws:0, elo:1200 };
-    const winRate = stats.games_played ? Math.round(stats.wins / stats.games_played * 100) : 0;
+    const [{ data: chessData, error: chessError }, { data: otherStats, error: otherError }] = await Promise.all([
+      supabase.from("player_chess_stats").select("games_played,wins,losses,draws,elo").eq("user_id", userId).maybeSingle(),
+      supabase.from("player_game_stats").select("game_type,games_played,wins,losses,draws,elo").eq("user_id", userId)
+    ]);
+    if (chessError) throw chessError;
+    if (otherError) throw otherError;
+    const emptyStats = { games_played:0, wins:0, losses:0, draws:0, elo:0 };
+    const statsByGame = {
+      chess: chessData || emptyStats,
+      war: otherStats?.find(row => row.game_type === "war") || emptyStats,
+      tictactoe: otherStats?.find(row => row.game_type === "tictactoe") || emptyStats
+    };
     const banner = profile.banner_url ? `<img class="player-profile-banner-image" src="${escapeHtml(profile.banner_url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
     const avatar = avatarMarkup(profile, 116).replace('class="user-avatar"', 'class="user-avatar profile-avatar-large"');
     showModal(`
@@ -56,15 +62,13 @@ export async function openPlayerProfile(userId) {
           ${!ownProfile ? `<div class="profile-friend-actions">${friendRelation?.status === "accepted" ? '<span class="friend-status accepted">FRIENDS ✓</span>' : friendRelation?.status === "pending" ? (friendRelation.requested_by === authData.user?.id ? '<button class="btn btn-outline" id="profileFriendAction">Request sent · Cancel</button>' : '<button class="btn btn-primary" id="profileFriendAction">Accept friend request</button>') : '<button class="btn btn-primary" id="profileFriendAction">＋ Add friend</button>'}</div>` : ""}
           <div class="player-profile-content">
             <section class="player-profile-stats">
-              <div class="eyebrow">PLAYER STATISTICS</div><h2>Chess record</h2>
-              <div class="profile-stats-grid">
-                <div class="profile-stat-card profile-stat-elo"><span class="profile-stat-label">ELO RATING</span><strong>${Number(stats.elo).toLocaleString()}</strong><small>Starting rating: 1,200</small></div>
-                <div class="profile-stat-card"><span class="profile-stat-label">GAMES PLAYED</span><strong>${stats.games_played}</strong></div>
-                <div class="profile-stat-card"><span class="profile-stat-label">WINS</span><strong>${stats.wins}</strong></div>
-                <div class="profile-stat-card"><span class="profile-stat-label">LOSSES</span><strong>${stats.losses}</strong></div>
-                <div class="profile-stat-card"><span class="profile-stat-label">DRAWS</span><strong>${stats.draws}</strong></div>
-                <div class="profile-stat-card"><span class="profile-stat-label">WIN RATE</span><strong>${winRate}%</strong></div>
+              <div class="eyebrow">PLAYER STATISTICS</div><h2 id="profileStatsTitle">Chess record</h2>
+              <div class="profile-game-tabs" role="tablist" aria-label="Game statistics">
+                <button class="profile-game-tab active" type="button" data-game-stat="chess">Chess</button>
+                <button class="profile-game-tab" type="button" data-game-stat="war">War</button>
+                <button class="profile-game-tab" type="button" data-game-stat="tictactoe">Tic-Tac-Toe</button>
               </div>
+              <div class="profile-stats-grid" id="profileStatsGrid"></div>
             </section>
             ${ownProfile ? `
               <section class="player-profile-editor">
@@ -80,6 +84,24 @@ export async function openPlayerProfile(userId) {
         </div>
       </div>
     `, "profile-page-modal");
+    const statsGrid = document.getElementById("profileStatsGrid");
+    const statsTitle = document.getElementById("profileStatsTitle");
+    const gameLabels = { chess:"Chess", war:"War", tictactoe:"Tic-Tac-Toe" };
+    function renderGameStats(game) {
+      const stats = statsByGame[game] || emptyStats;
+      const winRate = stats.games_played ? Math.round(stats.wins / stats.games_played * 100) : 0;
+      statsTitle.textContent = gameLabels[game] + " record";
+      statsGrid.innerHTML = `
+        <div class="profile-stat-card profile-stat-elo"><span class="profile-stat-label">ELO RATING</span><strong>${Number(stats.elo || 0).toLocaleString()}</strong><small>Starting rating: 0</small></div>
+        <div class="profile-stat-card"><span class="profile-stat-label">GAMES PLAYED</span><strong>${stats.games_played || 0}</strong></div>
+        <div class="profile-stat-card"><span class="profile-stat-label">WINS</span><strong>${stats.wins || 0}</strong></div>
+        <div class="profile-stat-card"><span class="profile-stat-label">LOSSES</span><strong>${stats.losses || 0}</strong></div>
+        <div class="profile-stat-card"><span class="profile-stat-label">DRAWS</span><strong>${stats.draws || 0}</strong></div>
+        <div class="profile-stat-card"><span class="profile-stat-label">WIN RATE</span><strong>${winRate}%</strong></div>`;
+      document.querySelectorAll("[data-game-stat]").forEach(button => button.classList.toggle("active", button.dataset.gameStat === game));
+    }
+    document.querySelectorAll("[data-game-stat]").forEach(button => button.addEventListener("click", () => renderGameStats(button.dataset.gameStat)));
+    renderGameStats("chess");
     document.getElementById("modalBackdrop").classList.add("profile-page-backdrop");
     if (!ownProfile && friendRelation?.status !== "accepted") {
       const action = document.getElementById("profileFriendAction");
