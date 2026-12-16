@@ -86,8 +86,10 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
   showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><p><span class="side-label white-side-label">WHITE</span> ${escape(whiteName)}</p><p><span class="side-label black-side-label">BLACK</span> ${escape(blackName)}</p><div class="game-status-line" id="chessStatus"></div>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
   if(local) document.getElementById("resetChess").onclick=()=>{chess.reset();draw();if(botColor==="w")setTimeout(botMove,350);};
-  function draw() {
+  function draw(animateMove=null) {
     const board = document.getElementById("chessBoard"); if(!board) return;
+    const sourceSquare = animateMove?.from ? board.querySelector(`[data-square="${animateMove.from}"]`) : null;
+    const sourceRect = sourceSquare?.querySelector(".piece-symbol, .piece-skin-art")?.getBoundingClientRect() || sourceSquare?.getBoundingClientRect() || null;
     board.innerHTML="";
     const matrix=chess.board();
     const ranks=myColor==="b"?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
@@ -96,6 +98,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       const sq=files[c]+(8-r), piece=matrix[r][c], btn=document.createElement("button");
       btn.className=`square ${(r+c)%2?"dark":"light"}${selected===sq?" selected":""}${legal.includes(sq)?" legal":""}`;
       btn.setAttribute("aria-label",sq);
+      btn.dataset.square=sq;
       if (piece && piece.color === myColor && chessSkin?.image_url && piece.type === chessSkin.equipped_piece_type && (chessSkin.piece_type === "all" || chessSkin.piece_type === piece.type)) {
         const art=document.createElement("span"); art.className="piece-skin-art";
         const img=document.createElement("img"); img.src=chessSkin.image_url; img.alt=""; img.loading="lazy";
@@ -109,6 +112,17 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       }
       btn.onclick=()=>clickSquare(sq); board.append(btn);
     }
+    if (animateMove?.to && sourceRect && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const destination = board.querySelector(`[data-square="${animateMove.to}"]`);
+      const movingPiece = destination?.querySelector(".piece-symbol, .piece-skin-art");
+      const targetRect = movingPiece?.getBoundingClientRect();
+      if (movingPiece && targetRect) {
+        movingPiece.animate(
+          [{ transform: `translate(${sourceRect.left-targetRect.left}px,${sourceRect.top-targetRect.top}px) scale(1.08)` }, { transform: "translate(0,0) scale(1)" }],
+          { duration: 230, easing: "cubic-bezier(.2,.8,.2,1)" }
+        );
+      }
+    }
     const status=chess.isCheckmate()?"Checkmate.":chess.isDraw()?"Draw.":chess.isCheck()?"Check!":`Turn: ${chess.turn()==="w"?"White":"Black"}.`;
     document.getElementById("chessStatus").textContent=`${status} ${isMyTurn()?"Your turn.":"Waiting for your opponent."}`;
   }
@@ -117,7 +131,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
     const piece=chess.get(sq);
     if(selected && legal.includes(sq)) {
       const move=chess.move({from:selected,to:sq,promotion:"q"}); selected=null; legal=[];
-      if(move) { if(local) {draw(); if(!chess.isGameOver()) setTimeout(botMove,350);} else await sendMove(chess.fen(),move); }
+      if(move) { if(local) {draw(move); if(!chess.isGameOver()) setTimeout(botMove,350);} else await sendMove(chess.fen(),move); }
       return;
     }
     if(piece && piece.color===myColor) {selected=sq;legal=chess.moves({square:sq,verbose:true}).map(m=>m.to);} else {selected=null;legal=[];}
@@ -134,7 +148,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       if(!data?.state?.fen) throw new Error("The server returned an invalid chess state.");
       chess.load(data.state.fen);
       stateVersion=Number(data.version ?? stateVersion+1);
-      selected=null;legal=[];draw();
+      selected=null;legal=[];draw(move);
     } catch(e) {
       // Restore the last server-confirmed position after a rejected move.
       const {data:latest,error:readError}=await supabase.from("game_states").select("state,version").eq("room_id",room.id).single();
@@ -145,7 +159,28 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
   }
   if(!local) {
     activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},payload=>{
-      const fen=payload.new.state?.fen;stateVersion=Number(payload.new.version||stateVersion);if(fen && fen!==chess.fen()) {try{chess.load(fen);selected=null;legal=[];draw();}catch{}}
+      const fen=payload.new.state?.fen;stateVersion=Number(payload.new.version||stateVersion);if(fen && fen!==chess.fen()) {
+        try {
+          const previous = new Chess(chess.fen());
+          chess.load(fen);
+          const next = new Chess(fen);
+          let changedMove = null;
+          for (let rank=0;rank<8 && !changedMove;rank++) for (let file=0;file<8;file++) {
+            const before=previous.board()[rank][file], after=next.board()[rank][file];
+            if (before && (!after || before.color!==after.color || before.type!==after.type)) {
+              const from=files[file]+(8-rank);
+              for (let r2=0;r2<8 && !changedMove;r2++) for (let c2=0;c2<8;c2++) {
+                const oldPiece=previous.board()[r2][c2], newPiece=next.board()[r2][c2];
+                if ((!oldPiece || (r2===rank&&c2===file)) && newPiece && newPiece.color===before.color && (r2!==rank||c2!==file)) {
+                  changedMove={from,to:files[c2]+(8-r2)};break;
+                }
+              }
+              break;
+            }
+          }
+          selected=null;legal=[];draw(changedMove);
+        } catch {}
+      }
     }).subscribe();
   }
   function evaluateChessPosition(position) {
@@ -188,8 +223,8 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
     if(chess.isGameOver() || chess.turn() !== botColor) return;
     const choice = chooseBotChessMove(chess);
     if (!choice) return;
-    chess.move({ from:choice.from, to:choice.to, promotion:choice.promotion || "q" });
-    draw();
+    const move=chess.move({ from:choice.from, to:choice.to, promotion:choice.promotion || "q" });
+    draw(move);
   }
   draw();
   if(local && botColor==="w") setTimeout(botMove,350);
@@ -299,6 +334,21 @@ function renderWar({room,state,seat,players,local,cardAppearance=null}) {
     const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");
     renderPlayingCard(aEl,a);
     renderPlayingCard(bEl,b);
+    [aEl,bEl].forEach((card,index)=>{
+      card.classList.remove("card-deal");
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        void card.offsetWidth;
+        card.classList.add("card-deal");
+        card.animate(
+          [
+            { transform: "translateY(-48px) rotateY(88deg) scale(.82)", opacity: 0 },
+            { transform: "translateY(0) rotateY(-12deg) scale(1.03)", opacity: 1, offset: .72 },
+            { transform: "translateY(0) rotateY(0) scale(1)", opacity: 1 }
+          ],
+          { duration: 520, delay: index*115, easing: "cubic-bezier(.2,.75,.25,1)" }
+        );
+      }
+    });
     document.getElementById("warResult").textContent=result;
     const rank=value=>["2","3","4","5","6","7","8","9","10","J","Q","K","A"][value%13];
     const suit=value=>["♣","♦","♥","♠"][Math.floor(value/13)]||"♣";
