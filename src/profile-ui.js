@@ -44,16 +44,16 @@ export async function openPlayerProfile(userId) {
     const avatar = avatarMarkup(profile, 116).replace('class="user-avatar"', 'class="user-avatar profile-avatar-large"');
     showModal(`
       <div class="player-profile-page">
-        <div class="player-profile-cover">${banner}<div class="player-profile-cover-shade"></div><div class="player-profile-cover-label">WAIFUCHESS / PLAYER</div></div>
+        <div class="player-profile-cover">${banner}<div class="player-profile-cover-shade"></div><div class="player-profile-cover-label"><span class="profile-cover-mark">✦</span> WAIFUCHESS / PLAYER PROFILE</div></div>
         <div class="player-profile-main">
           <div class="player-profile-identity">
             ${avatar}
-            <div class="player-profile-heading"><div class="eyebrow">PLAYER PROFILE</div><h1>${escapeHtml(profile.username || "Player")}</h1><div class="profile-member-since">Member since ${escapeHtml(date)}</div></div>
+            <div class="player-profile-heading"><div class="eyebrow">PLAYER PROFILE</div><h1>${escapeHtml(profile.username || "Player")}</h1><div class="profile-member-since">Member since ${escapeHtml(date)}</div><div class="profile-identity-tags"><span><i></i> COMMUNITY MEMBER</span><span>✦ PLAYER CARD</span></div></div>
             ${ownProfile ? '<span class="player-profile-owner-tag">YOUR PROFILE</span>' : ""}
           </div>
           ${!ownProfile ? `<div class="profile-friend-actions">${friendRelation?.status === "accepted" ? '<span class="friend-status accepted">FRIENDS ✓</span>' : friendRelation?.status === "pending" ? (friendRelation.requested_by === authData.user?.id ? '<button class="btn btn-outline" id="profileFriendAction">Request sent · Cancel</button>' : '<button class="btn btn-primary" id="profileFriendAction">Accept friend request</button>') : '<button class="btn btn-primary" id="profileFriendAction">＋ Add friend</button>'}</div>` : ""}
           <div class="player-profile-content">
-            <section class="player-profile-about"><div class="eyebrow">OVERVIEW</div><h2>${ownProfile ? "Your space" : "Player"}</h2><p>${ownProfile ? "Your profile is visible to other WaifuChess players. Personalize it with an avatar and a banner." : "This is the public player profile."}</p></section>
+            <section class="player-profile-about"><div class="eyebrow">OVERVIEW</div><h2>${ownProfile ? "Your space" : "Player profile"}</h2><p>${ownProfile ? "Your profile is your personal space in the WaifuChess community. Make it yours with a custom avatar and banner." : "A closer look at this player in the WaifuChess community."}</p><div class="profile-detail-grid"><div class="profile-detail-item"><span class="profile-detail-icon">◷</span><span class="profile-detail-label">MEMBER SINCE</span><strong>${escapeHtml(date)}</strong></div><div class="profile-detail-item"><span class="profile-detail-icon">♟</span><span class="profile-detail-label">PLAYER ID</span><strong>${escapeHtml(profile.id.slice(0, 8).toUpperCase())}</strong></div><div class="profile-detail-item"><span class="profile-detail-icon">✦</span><span class="profile-detail-label">PROFILE</span><strong>${ownProfile ? "PERSONAL" : "PLAYER"}</strong></div></div></section>
             ${ownProfile ? `
               <section class="player-profile-editor">
                 <div class="eyebrow">PERSONALIZATION</div><h2>Customize your profile</h2>
