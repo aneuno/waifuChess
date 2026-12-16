@@ -21,22 +21,49 @@ function bindProfileButtons() {
 }
 let activeChannel = null;
 let activeChessSocket = null;
+let activeChessConnection = null;
 let activeRoomId = null;
 let presenceTimer = null;
 
-async function leaveActiveRoom(roomId = activeRoomId) {
+async function requestChessLeave(socket) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  await new Promise(resolve => {
+    let timeout;
+    const finish = () => {
+      clearTimeout(timeout);
+      socket.removeEventListener("message", onMessage);
+      socket.removeEventListener("close", finish);
+      resolve();
+    };
+    const onMessage = event => {
+      try {
+        const message = JSON.parse(event.data);
+        if (message.type === "leave_error") toast(message.error, "error");
+        if (message.type === "left" || message.type === "leave_error") finish();
+      } catch {}
+    };
+    socket.addEventListener("message", onMessage);
+    socket.addEventListener("close", finish, { once: true });
+    timeout = setTimeout(finish, 5000);
+    try { socket.send(JSON.stringify({ type: "leave" })); }
+    catch { finish(); }
+  });
+}
+
+async function leaveActiveRoom(roomId = activeRoomId, notifyServer = true) {
   if (presenceTimer) clearInterval(presenceTimer);
   presenceTimer = null;
-  if (activeRoomId === roomId) {
-    activeRoomId = null;
-    if (activeChessSocket) {
-      try {
-        if (activeChessSocket.readyState === WebSocket.OPEN) activeChessSocket.send(JSON.stringify({ type: "leave" }));
-        activeChessSocket.close(1000, "Player left");
-      } catch {}
-      activeChessSocket = null;
-    }
+  let socket = activeChessSocket;
+  if (activeRoomId === roomId) activeRoomId = null;
+  if (!socket && activeChessConnection) {
+    try { socket = await activeChessConnection; } catch {}
   }
+  if (socket) {
+    activeChessSocket = null;
+    if (notifyServer) await requestChessLeave(socket);
+    try { socket.close(1000, "Player left"); } catch {}
+  }
+  activeChessConnection = null;
 
   if (activeChannel && supabase) {
     await supabase.removeChannel(activeChannel);
@@ -193,7 +220,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
   }
 
   if (!local) {
-    connectChessRoom(room.id, {
+    activeChessConnection = connectChessRoom(room.id, {
       onMessage(message) {
         if (message.type === "state" && message.fen) {
           const incomingVersion = Number(message.version || 0);
@@ -224,28 +251,31 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
         } else if (message.type === "opponent_left") {
           busy = false;
           toast("The other player left the match.", "error");
-          void leaveActiveRoom(room.id);
+          void leaveActiveRoom(room.id, false);
           closeModal();
         }
       },
       onClose(event) {
         if (event.code === 4001) {
           toast("The other player disconnected. The match has ended.", "error");
-          void leaveActiveRoom(room.id);
+          void leaveActiveRoom(room.id, false);
           closeModal();
         } else if (event.code !== 1000 && activeRoomId === room.id) {
           busy = false;
           toast("Connection to the chess server was lost. Reopen the match.", "error");
         }
       }
-    }).then(socket => {
+    }).then(async socket => {
       if (activeRoomId !== room.id) {
+        await requestChessLeave(socket);
         socket.close(1000, "Room no longer active");
-        return;
+        return null;
       }
       activeChessSocket = socket;
+      return socket;
     }).catch(error => {
       toast(error.message || "Unable to connect to the chess server.", "error");
+      return null;
     });
   }
 
