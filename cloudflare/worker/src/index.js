@@ -1,10 +1,44 @@
 import { DurableObject } from "cloudflare:workers";
 import { Chess } from "chess.js";
 
-const json = (value, status = 200) => new Response(JSON.stringify(value), {
+const json = (value, status = 200, extraHeaders = {}) => new Response(JSON.stringify(value), {
   status,
-  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extraHeaders }
 });
+
+function toBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+function fromBase64Url(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+  return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
+}
+
+async function signTicket(payload, secret) {
+  const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(encoded)));
+  return encoded + "." + toBase64Url(signature);
+}
+
+async function verifyTicket(ticket, secret) {
+  try {
+    const [encoded, signature, extra] = ticket.split(".");
+    if (!encoded || !signature || extra) return null;
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const valid = await crypto.subtle.verify("HMAC", key, fromBase64Url(signature), new TextEncoder().encode(encoded));
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(encoded)));
+    if (!payload.sub || !payload.room || !Number.isInteger(payload.seat) || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
 
 async function authenticate(request, env) {
   const authorization = request.headers.get("authorization") || "";
@@ -33,26 +67,48 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/health") return json({ ok: true, service: "waifuchess-realtime" });
 
-    const ticketMatch = url.pathname.match(/^\/ticket\/([0-9a-f-]{36})$/i);
-    const socketMatch = url.pathname.match(/^\/ws\/chess\/([0-9a-f-]{36})$/i);
+    const ticketMatch = url.pathname.match(/^\\/ticket\\/([0-9a-f-]{36})$/i);
+    const socketMatch = url.pathname.match(/^\\/ws\\/chess\\/([0-9a-f-]{36})$/i);
     if (ticketMatch && request.method === "POST") {
       const user = await authenticate(request, env);
-      if (!user) return json({ error: "Authentication required" }, 401);
-      const stub = env.CHESS_ROOMS.get(env.CHESS_ROOMS.idFromName(ticketMatch[1].toLowerCase()));
-      const internal = new Request("https://room.internal/ticket", {
-        method: "POST",
-        headers: {
-          "x-waifuchess-user-id": user.id,
-          "x-waifuchess-room-id": ticketMatch[1].toLowerCase(),
-          authorization: user.authorization
-        }
-      });
-      const response = await stub.fetch(internal);\n      const headers = new Headers(response.headers);\n      for (const [key, value] of Object.entries(cors)) headers.set(key, value);\n      return new Response(response.body, { status: response.status, headers });
+      if (!user) return json({ error: "Authentication required" }, 401, cors);
+      const roomId = ticketMatch[1].toLowerCase();
+
+      const membershipResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/room_players?select=seat&room_id=eq.${encodeURIComponent(roomId)}&user_id=eq.${encodeURIComponent(user.id)}`,
+        { headers: { apikey: env.SUPABASE_ANON_KEY, authorization: user.authorization } }
+      );
+      if (!membershipResponse.ok) return json({ error: "Unable to verify room membership" }, 502, cors);
+      const memberships = await membershipResponse.json();
+      if (!Array.isArray(memberships) || memberships.length !== 1) return json({ error: "You are not a member of this room" }, 403, cors);
+
+      const stateResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/game_states?select=state,version&room_id=eq.${encodeURIComponent(roomId)}&limit=1`,
+        { headers: { apikey: env.SUPABASE_ANON_KEY, authorization: user.authorization } }
+      );
+      if (!stateResponse.ok) return json({ error: "Unable to load the current game" }, 502, cors);
+      const states = await stateResponse.json();
+      if (!Array.isArray(states) || !states[0]) return json({ error: "Game state not found" }, 404, cors);
+
+      const rawFen = states[0].state?.fen;
+      let fen;
+      try { fen = new Chess(rawFen && rawFen !== "start" ? rawFen : undefined).fen(); }
+      catch { return json({ error: "Stored chess position is invalid" }, 409, cors); }
+
+      const ticket = await signTicket({
+        sub: user.id,
+        room: roomId,
+        seat: Number(memberships[0].seat),
+        fen,
+        version: Number(states[0].version || 0),
+        exp: Math.floor(Date.now() / 1000) + 30
+      }, env.TICKET_SECRET);
+      return json({ ticket, expiresIn: 30 }, 200, cors);
     }
 
     if (socketMatch && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       const ticket = url.searchParams.get("ticket");
-      if (!ticket || ticket.length > 100) return json({ error: "A valid connection ticket is required" }, 401);
+      if (!ticket || ticket.length > 2048) return json({ error: "A valid connection ticket is required" }, 401);
       const stub = env.CHESS_ROOMS.get(env.CHESS_ROOMS.idFromName(socketMatch[1].toLowerCase()));
       return stub.fetch(request);
     }
@@ -68,59 +124,23 @@ export class ChessRoom extends DurableObject {
   }
 
   async fetch(request) {
-    const url = new URL(request.url);
-    if (url.pathname === "/ticket" && request.method === "POST") {
-      const userId = request.headers.get("x-waifuchess-user-id");
-      const authorization = request.headers.get("authorization");
-      if (!userId || !authorization) return json({ error: "Invalid session" }, 401);
-
-      const membership = await this.supabaseGet(
-        `/rest/v1/room_players?select=seat&room_id=eq.${encodeURIComponent(this.roomIdFromRequest(request))}&user_id=eq.${encodeURIComponent(userId)}`,
-        authorization
-      );
-      if (!membership.ok) return json({ error: "Unable to verify room membership" }, 502);
-      const rows = await membership.json();
-      if (!Array.isArray(rows) || rows.length !== 1) return json({ error: "You are not a member of this room" }, 403);
-
-      const ticket = crypto.randomUUID() + crypto.randomUUID();
-      const now = Date.now();
-      const existing = await this.ctx.storage.list({ prefix: "ticket:" });
-      const stale = [];
-      for (const [key, value] of existing) if (!value || now - value.createdAt > 60_000) stale.push(key);
-      if (stale.length) await this.ctx.storage.delete(stale);
-      await this.ctx.storage.put(`ticket:${ticket}`, {
-        userId, seat: Number(rows[0].seat), authorization, createdAt: now
-      });
-      return json({ ticket, expiresIn: 60 });
-    }
-
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "WebSocket upgrade required" }, 426);
     }
 
+    const url = new URL(request.url);
+    const roomId = url.pathname.split("/").pop()?.toLowerCase();
     const ticket = url.searchParams.get("ticket");
-    if (!ticket) return json({ error: "Connection ticket required" }, 401);
-    const ticketKey = `ticket:${ticket}`;
-    const session = await this.ctx.storage.get(ticketKey);
-    await this.ctx.storage.delete(ticketKey);
-    if (!session || Date.now() - session.createdAt > 60_000) return json({ error: "Connection ticket expired" }, 401);
+    const session = await verifyTicket(ticket || "", this.env.TICKET_SECRET);
+    if (!session || session.room !== roomId) return json({ error: "Connection ticket is invalid or expired" }, 401);
 
     let game;
     try {
       await this.ctx.blockConcurrencyWhile(async () => {
         game = this.getLiveGame() || await this.ctx.storage.get("game");
         if (!game) {
-          const roomId = url.pathname.split("/").pop();
-          const initial = await this.supabaseGet(
-            `/rest/v1/game_states?select=state,version&room_id=eq.${encodeURIComponent(roomId)}&limit=1`,
-            session.authorization
-          );
-          if (!initial.ok) throw new Error("Unable to load the current game");
-          const stateRows = await initial.json();
-          const state = stateRows?.[0]?.state;
-          const fen = state?.fen && state.fen !== "start" ? state.fen : undefined;
-          const chess = new Chess(fen);
-          game = { fen: chess.fen(), version: Number(stateRows?.[0]?.version || 0), roomId };
+          const chess = new Chess(session.fen);
+          game = { fen: chess.fen(), version: Number(session.version || 0), roomId };
           await this.ctx.storage.put("game", game);
         }
       });
@@ -132,13 +152,9 @@ export class ChessRoom extends DurableObject {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId: session.userId, seat: session.seat, game });
+    server.serializeAttachment({ userId: session.sub, seat: session.seat, game });
     server.send(JSON.stringify({ type: "state", fen: game.fen, version: game.version }));
     return new Response(null, { status: 101, webSocket: client });
-  }
-
-  roomIdFromRequest(request) {
-    return request.headers.get("x-waifuchess-room-id") || new URL(request.url).pathname.split("/").pop();
   }
 
   getLiveGame() {
@@ -150,12 +166,6 @@ export class ChessRoom extends DurableObject {
       } catch {}
     }
     return latest;
-  }
-
-  async supabaseGet(path, authorization) {
-    return fetch(`${this.env.SUPABASE_URL}${path}`, {
-      headers: { apikey: this.env.SUPABASE_ANON_KEY, authorization }
-    });
   }
 
   async webSocketMessage(socket, rawMessage) {
@@ -226,7 +236,8 @@ export class ChessRoom extends DurableObject {
   async webSocketClose(socket) {
     try {
       const game = socket.deserializeAttachment()?.game;
-      if (game) await this.ctx.storage.put("game", game);
+      const remaining = this.ctx.getWebSockets().filter(peer => peer !== socket && peer.readyState === WebSocket.OPEN);
+      if (game && remaining.length === 0) await this.ctx.storage.put("game", game);
     } catch {}
   }
 
