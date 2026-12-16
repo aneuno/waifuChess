@@ -75,6 +75,18 @@ export async function connectCloudflareRoom(roomId) {
       `${socketUrl}/api/rooms/${encodeURIComponent(roomId)}/connect`,
       ["waifuchess", token]
     );
+    // Buffer the initial snapshot because the server can send it immediately
+    // after the handshake, before the game UI attaches its message handler.
+    socket.__waifuQueue = [];
+    socket.__waifuHandler = null;
+    socket.addEventListener("message", event => {
+      if (socket.__waifuHandler) socket.__waifuHandler(event);
+      else socket.__waifuQueue.push(event);
+    });
+    socket.onWaifuMessage = callback => {
+      socket.__waifuHandler = callback;
+      for (const event of socket.__waifuQueue.splice(0)) callback(event);
+    };
     const timeout = setTimeout(() => {
       socket.close();
       reject(new Error("The realtime connection timed out."));
