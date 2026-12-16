@@ -85,7 +85,8 @@ export default {
             authorization,
             "content-type": "application/json"
           },
-          body: JSON.stringify({ p_room_id: roomId })
+          body: JSON.stringify({ p_room_id: roomId }),
+          signal: AbortSignal.timeout(8000)
         }
       );
       if (contextResponse.status === 401) return json({ error: "Authentication required" }, 401, cors);
@@ -181,7 +182,8 @@ export class ChessRoom extends DurableObject {
           "content-type": "application/json",
           prefer: "return=minimal"
         },
-        body: JSON.stringify({ last_seen_at: new Date().toISOString() })
+        body: JSON.stringify({ last_seen_at: new Date().toISOString() }),
+        signal: AbortSignal.timeout(8000)
       }
     );
     if (!response.ok) throw new Error("Room presence alarm failed: " + response.status);
@@ -313,7 +315,8 @@ export class ChessRoom extends DurableObject {
           "content-type": "application/json",
           prefer: "return=minimal"
         },
-        body: JSON.stringify({ last_seen_at: staleAt })
+        body: JSON.stringify({ last_seen_at: staleAt }),
+        signal: AbortSignal.timeout(8000)
       }
     );
     if (!response.ok) throw new Error("Unable to expire disconnected room players: " + response.status);
@@ -341,7 +344,8 @@ export class ChessRoom extends DurableObject {
           p_version: Number(game.version),
           p_last_move: game.lastMove || null,
           p_is_game_over: !!game.isGameOver
-        })
+        }),
+        signal: AbortSignal.timeout(8000)
       }
     );
     if (!response.ok) throw new Error("Supabase chess checkpoint failed: " + response.status);
