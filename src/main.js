@@ -121,12 +121,12 @@ function bindUI() {
   $("mobileMenu").onclick = () => showView(document.querySelector(".lobby-view").classList.contains("hidden") ? "lobby" : "home");
 }
 bindUI();
+preloadCosmetics().catch(error => console.warn("Cosmetics preload failed:", error.message));
 if (!supabase) {
   refreshAccount();
   toast("Preview mode: configure Supabase to enable accounts and multiplayer.");
 } else {
   await initAuth();
-  preloadCosmetics();
   await refreshAccount();
   supabase.auth.onAuthStateChange(async () => { await refreshAccount(); refreshRooms(); });
   roomsChannel = subscribeRooms(refreshRooms);
