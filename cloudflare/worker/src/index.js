@@ -214,6 +214,7 @@ export class ChessRoom extends DurableObject {
             roomId,
             fen: session.fen,
             version: Number(session.version || 0),
+            dbVersion: Number(session.version || 0),
             lastMove: null,
             dbUpdatedAt: session.updatedAt || null,
             isGameOver: false
@@ -343,7 +344,7 @@ export class ChessRoom extends DurableObject {
       }
     );
     if (!response.ok) throw new Error("Supabase chess checkpoint failed: " + response.status);
-    return { ...game, dbUpdatedAt: updatedAt };
+    return { ...game, dbUpdatedAt: updatedAt, dbVersion: Number(game.version) };
   }
 
   async webSocketMessage(socket, rawMessage) {
@@ -367,7 +368,7 @@ export class ChessRoom extends DurableObject {
       const currentAttachment = socket.deserializeAttachment() || attachment;
       const currentGame = this.getLiveGame() || currentAttachment.game || await this.ctx.storage.get("game");
       socket.serializeAttachment({ ...currentAttachment, leaving: true });
-      if (currentGame) {
+      if (currentGame && Number(currentGame.dbVersion || 0) < Number(currentGame.version || 0)) {
         try {
           const saved = await this.persistGame(currentGame);
           await this.ctx.storage.put("game", saved);
@@ -432,13 +433,14 @@ export class ChessRoom extends DurableObject {
 
           const checkpoint = next.version % 20 === 0 || next.isGameOver;
           if (checkpoint) {
-            next.dbUpdatedAt = new Date().toISOString();
             await this.ctx.storage.put("game", next);
+          }
+          if (next.isGameOver && Number(next.dbVersion || 0) < Number(next.version)) {
             try {
               next = await this.persistGame(next);
               await this.ctx.storage.put("game", next);
             } catch (error) {
-              console.error("Chess checkpoint failed:", error);
+              console.error("Final chess result checkpoint failed:", error);
             }
           }
 
@@ -478,7 +480,7 @@ export class ChessRoom extends DurableObject {
       const remaining = this.ctx.getWebSockets().filter(peer => peer !== socket && peer.readyState === WebSocket.OPEN);
       const game = this.getLiveGame() || attachment?.game;
 
-      if (game) {
+      if (game && Number(game.dbVersion || 0) < Number(game.version || 0)) {
         try {
           const saved = await this.persistGame(game);
           await this.ctx.storage.put("game", saved);
