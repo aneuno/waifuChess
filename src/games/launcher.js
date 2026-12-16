@@ -171,7 +171,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
               const from=files[file]+(8-rank);
               for (let r2=0;r2<8 && !changedMove;r2++) for (let c2=0;c2<8;c2++) {
                 const oldPiece=previous.board()[r2][c2], newPiece=next.board()[r2][c2];
-                if ((!oldPiece || (r2===rank&&c2===file)) && newPiece && newPiece.color===before.color && (r2!==rank||c2!==file)) {
+                if (newPiece && newPiece.color===before.color && (r2!==rank||c2!==file) && (!oldPiece || oldPiece.color!==before.color || oldPiece.type!==newPiece.type)) {
                   changedMove={from,to:files[c2]+(8-r2)};break;
                 }
               }
