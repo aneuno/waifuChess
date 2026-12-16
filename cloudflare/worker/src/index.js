@@ -245,13 +245,14 @@ export class ChessRoom extends DurableObject {
     this.ctx.acceptWebSocket(server);
 
     const peers = this.ctx.getWebSockets();
-    const playerCount = Number(session.playerCount);
+    let playerCount = Number(session.playerCount);
     for (const peer of peers) {
       const prior = peer.deserializeAttachment() || {};
-      peer.serializeAttachment({
-        ...prior,
-        playerCount: Math.max(Number(prior.playerCount || 1), playerCount)
-      });
+      playerCount = Math.max(playerCount, Number(prior.playerCount || 1));
+    }
+    for (const peer of peers) {
+      const prior = peer.deserializeAttachment() || {};
+      peer.serializeAttachment({ ...prior, playerCount });
     }
     server.serializeAttachment({
       userId: session.sub,
