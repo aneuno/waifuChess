@@ -50,6 +50,53 @@ Deno.serve(async (req: Request) => {
     const catalog = await getCatalog();
     const admin = createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
 
+
+    if (action === "room_chess_skins") {
+      const roomId = String(body.room_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(roomId)) return json({error:"Invalid room id."},400);
+
+      const {data:room,error:roomError} = await admin.from("rooms")
+        .select("id,game_type,status").eq("id",roomId).maybeSingle();
+      if (roomError) throw roomError;
+      if (!room || room.game_type !== "chess" || room.status !== "playing") {
+        return json({error:"Chess room unavailable."},404);
+      }
+
+      const {data:membership,error:membershipError} = await admin.from("room_players")
+        .select("user_id,seat").eq("room_id",roomId).eq("user_id",userId).maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership) return json({error:"You are not a member of this room."},403);
+
+      const {data:members,error:membersError} = await admin.from("room_players")
+        .select("user_id,seat").eq("room_id",roomId);
+      if (membersError) throw membersError;
+      const memberIds = (members || []).map((member:any)=>member.user_id);
+      if (!memberIds.length) return json({skins_by_seat:{}});
+
+      const {data:equipment,error:equipmentError} = await admin.from("player_cosmetic_equipment")
+        .select("user_id,chess_skin_id,chess_skin_piece_type").in("user_id",memberIds);
+      if (equipmentError) throw equipmentError;
+
+      const skinItems = Array.isArray(catalog.banners.skin.items) ? catalog.banners.skin.items : [];
+      const skinsBySeat: Record<string,unknown> = {};
+      for (const member of members || []) {
+        const equipped = (equipment || []).find((entry:any)=>entry.user_id===member.user_id);
+        if (!equipped?.chess_skin_id) continue;
+        const item = skinItems.find((entry:any)=>entry.id===equipped.chess_skin_id && entry.enabled!==false);
+        if (!item || !item.image_url || !String(item.image_url).startsWith("https://")) continue;
+        const selectedPiece = String(equipped.chess_skin_piece_type || "q");
+        if (!["k","q","r","b","n","p"].includes(selectedPiece)) continue;
+        if (item.piece_type !== "all" && item.piece_type !== selectedPiece) continue;
+        skinsBySeat[String(member.seat)] = {
+          id:item.id,
+          image_url:item.image_url,
+          piece_type:item.piece_type,
+          equipped_piece_type:selectedPiece
+        };
+      }
+      return json({skins_by_seat:skinsBySeat});
+    }
+
     if (action === "summon") {
       const type = String(body.type || "");
       const count = Number(body.count);
