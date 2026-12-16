@@ -17,11 +17,11 @@ create table if not exists public.card_appearances (
 alter table public.chess_piece_skins enable row level security;
 alter table public.card_appearances enable row level security;
 drop policy if exists "chess piece skins readable" on public.chess_piece_skins;
-create policy "chess piece skins readable" on public.chess_piece_skins for select to authenticated using (enabled);
+create policy "chess piece skins readable" on public.chess_piece_skins for select to anon, authenticated using (enabled);
 drop policy if exists "card appearances readable" on public.card_appearances;
-create policy "card appearances readable" on public.card_appearances for select to authenticated using (enabled);
+create policy "card appearances readable" on public.card_appearances for select to anon, authenticated using (enabled);
 revoke insert,update,delete on public.chess_piece_skins,public.card_appearances from anon,authenticated;
-grant select on public.chess_piece_skins,public.card_appearances to authenticated;
+grant select on public.chess_piece_skins,public.card_appearances to anon, authenticated;
 insert into public.chess_piece_skins(id,name,image_url,piece_type,enabled)
 values ('first-character','First Character','https://i.pinimg.com/736x/b8/12/f8/b812f8da4667fbc24235b6e5b73a977b.jpg','all',true)
 on conflict(id) do update set name=excluded.name,image_url=excluded.image_url,piece_type=excluded.piece_type,enabled=true;
