@@ -21,16 +21,7 @@
           "rate": 1
         }
       ],
-      "items": [
-        {
-          "id": "first-character",
-          "name": "First Character",
-          "image_url": "https://i.pinimg.com/736x/b8/12/f8/b812f8da4667fbc24235e6b5b73a977b.jpg",
-          "piece_type": "all",
-          "rarity": "R",
-          "enabled": true
-        }
-      ]
+      "items": []
     },
     "card": {
       "cost": 100,
