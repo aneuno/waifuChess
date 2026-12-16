@@ -105,23 +105,27 @@ export class ChessRoom extends DurableObject {
     await this.ctx.storage.delete(ticketKey);
     if (!session || Date.now() - session.createdAt > 60_000) return json({ error: "Connection ticket expired" }, 401);
 
-    let game = await this.ctx.storage.get("game");
-    if (!game) {
-      const initial = await this.supabaseGet(
-        `/rest/v1/game_states?select=state,version&room_id=eq.${encodeURIComponent(url.pathname.split("/").pop())}&limit=1`,
-        session.authorization
-      );
-      if (!initial.ok) return json({ error: "Unable to load the current game" }, 502);
-      const stateRows = await initial.json();
-      const state = stateRows?.[0]?.state;
-      const fen = state?.fen && state.fen !== "start" ? state.fen : undefined;
-      try {
-        const chess = new Chess(fen);
-        game = { fen: chess.fen(), version: Number(stateRows?.[0]?.version || 0), roomId: url.pathname.split("/").pop() };
-        await this.ctx.storage.put("game", game);
-      } catch {
-        return json({ error: "The stored chess position is invalid" }, 409);
-      }
+    let game;
+    try {
+      await this.ctx.blockConcurrencyWhile(async () => {
+        game = await this.ctx.storage.get("game");
+        if (!game) {
+          const roomId = url.pathname.split("/").pop();
+          const initial = await this.supabaseGet(
+            `/rest/v1/game_states?select=state,version&room_id=eq.${encodeURIComponent(roomId)}&limit=1`,
+            session.authorization
+          );
+          if (!initial.ok) throw new Error("Unable to load the current game");
+          const stateRows = await initial.json();
+          const state = stateRows?.[0]?.state;
+          const fen = state?.fen && state.fen !== "start" ? state.fen : undefined;
+          const chess = new Chess(fen);
+          game = { fen: chess.fen(), version: Number(stateRows?.[0]?.version || 0), roomId };
+          await this.ctx.storage.put("game", game);
+        }
+      });
+    } catch {
+      return json({ error: "Unable to initialize the current game" }, 409);
     }
 
     const pair = new WebSocketPair();
@@ -159,43 +163,45 @@ export class ChessRoom extends DurableObject {
     }
     if (message?.type !== "move" || !message.move) return;
 
-    const game = await this.ctx.storage.get("game");
-    if (!game) {
-      socket.send(JSON.stringify({ type: "error", error: "Game state unavailable" }));
-      return;
-    }
-
-    try {
-      const chess = new Chess(game.fen);
-      const whiteSeat = whiteSeatForRoom(game.roomId);
-      const expectedSeat = chess.turn() === "w" ? whiteSeat : 1 - whiteSeat;
-      if (attachment.seat !== expectedSeat) throw new Error("It is not your turn");
-
-      const move = chess.move({
-        from: String(message.move.from || ""),
-        to: String(message.move.to || ""),
-        promotion: message.move.promotion || "q"
-      });
-      if (!move) throw new Error("Illegal move");
-
-      const next = { ...game, fen: chess.fen(), version: game.version + 1 };
-      await this.ctx.storage.put("game", next);
-      const payload = JSON.stringify({
-        type: "state",
-        fen: next.fen,
-        version: next.version,
-        move: { from: move.from, to: move.to, promotion: move.promotion || null, san: move.san },
-        isGameOver: chess.isGameOver(),
-        isCheck: chess.isCheck(),
-        isCheckmate: chess.isCheckmate(),
-        isDraw: chess.isDraw()
-      });
-      for (const peer of this.ctx.getWebSockets()) {
-        if (peer.readyState === WebSocket.OPEN) peer.send(payload);
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const game = await this.ctx.storage.get("game");
+      if (!game) {
+        socket.send(JSON.stringify({ type: "error", error: "Game state unavailable" }));
+        return;
       }
-    } catch (error) {
-      socket.send(JSON.stringify({ type: "error", error: error.message || "Move rejected" }));
-    }
+
+      try {
+        const chess = new Chess(game.fen);
+        const whiteSeat = whiteSeatForRoom(game.roomId);
+        const expectedSeat = chess.turn() === "w" ? whiteSeat : 1 - whiteSeat;
+        if (attachment.seat !== expectedSeat) throw new Error("It is not your turn");
+
+        const move = chess.move({
+          from: String(message.move.from || ""),
+          to: String(message.move.to || ""),
+          promotion: message.move.promotion || "q"
+        });
+        if (!move) throw new Error("Illegal move");
+
+        const next = { ...game, fen: chess.fen(), version: game.version + 1 };
+        await this.ctx.storage.put("game", next);
+        const payload = JSON.stringify({
+          type: "state",
+          fen: next.fen,
+          version: next.version,
+          move: { from: move.from, to: move.to, promotion: move.promotion || null, san: move.san },
+          isGameOver: chess.isGameOver(),
+          isCheck: chess.isCheck(),
+          isCheckmate: chess.isCheckmate(),
+          isDraw: chess.isDraw()
+        });
+        for (const peer of this.ctx.getWebSockets()) {
+          if (peer.readyState === WebSocket.OPEN) peer.send(payload);
+        }
+      } catch (error) {
+        socket.send(JSON.stringify({ type: "error", error: error.message || "Move rejected" }));
+      }
+    });
   }
 
   async webSocketClose(socket) {
