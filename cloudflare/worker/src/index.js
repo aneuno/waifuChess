@@ -265,10 +265,9 @@ export class ChessRoom extends DurableObject {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    this.ctx.acceptWebSocket(server);
 
     const connectedPeers = this.ctx.getWebSockets()
-      .filter(peer => peer !== server && peer.readyState === WebSocket.OPEN);
+      .filter(peer => peer.readyState === WebSocket.OPEN);
     const existingPeers = [];
     for (const peer of connectedPeers) {
       let prior = {};
@@ -286,6 +285,7 @@ export class ChessRoom extends DurableObject {
     }
 
     const playerCount = new Set([...existingPeers.map(({ attachment }) => attachment.userId), session.sub]).size;
+    this.ctx.acceptWebSocket(server);
     for (const { peer, attachment } of existingPeers) {
       peer.serializeAttachment({ ...attachment, playerCount });
     }
