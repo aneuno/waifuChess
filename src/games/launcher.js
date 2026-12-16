@@ -134,6 +134,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
   const chess = new Chess(initialFen && initialFen !== "start" ? initialFen : undefined);
   let selected = null, legal = [], busy = false;
   let stateVersion = Number(state?.version || 0);
+  let matchReady = !!local;
   // A room UUID is random. Its first hex digit deterministically assigns
   // one of the two seats to White, so both clients always agree.
   const whiteSeat = local ? (Math.random() < 0.5 ? 0 : 1) : whiteSeatForRoom(room.id);
@@ -144,7 +145,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
   const blackPlayer = local ? null : players?.find(p=>p.seat!==whiteSeat);
   const whiteName = local ? (myColor === "w" ? "You" : "Bot") : (whitePlayer?.profiles?.username || "Waiting…");
   const blackName = local ? (myColor === "b" ? "You" : "Bot") : (blackPlayer?.profiles?.username || "Waiting…");
-  const isMyTurn = () => chess.turn() === myColor;
+  const isMyTurn = () => matchReady && chess.turn() === myColor;
   showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><div class="game-player-line"><span class="side-label white-side-label">WHITE</span>${playerProfileButton(whitePlayer?.user_id,whitePlayer?.profiles,whiteName)}</div><div class="game-player-line"><span class="side-label black-side-label">BLACK</span>${playerProfileButton(blackPlayer?.user_id,blackPlayer?.profiles,blackName)}</div><div class="game-status-line" id="chessStatus"></div>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
   bindProfileButtons();
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
@@ -188,8 +189,15 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
         );
       }
     }
-    const status=chess.isCheckmate()?"Checkmate.":chess.isDraw()?"Draw.":chess.isCheck()?"Check!":`Turn: ${chess.turn()==="w"?"White":"Black"}.`;
-    document.getElementById("chessStatus").textContent=`${status} ${isMyTurn()?"Your turn.":"Waiting for your opponent."}`;
+    const status = !matchReady && !local
+      ? "Waiting for an opponent."
+      : chess.isCheckmate() ? "Checkmate."
+      : chess.isDraw() ? "Draw."
+      : chess.isCheck() ? "Check!"
+      : `Turn: ${chess.turn()==="w"?"White":"Black"}.`;
+    document.getElementById("chessStatus").textContent = matchReady
+      ? `${status} ${isMyTurn()?"Your turn.":"Waiting for your opponent."}`
+      : status;
   }
   async function clickSquare(sq) {
     if(busy||chess.isGameOver()||!isMyTurn()) return;
@@ -228,10 +236,17 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
   if (!local) {
     activeChessConnection = connectChessRoom(room.id, {
       onMessage(message) {
-        if (message.type === "state" && message.fen) {
+        if (message.type === "ready") {
+          matchReady = true;
+          draw();
+        } else if (message.type === "state" && message.fen) {
+          if (typeof message.waiting === "boolean") matchReady = !message.waiting;
           const incomingVersion = Number(message.version || 0);
           if (incomingVersion < stateVersion) return;
-          if (incomingVersion === stateVersion && message.fen === chess.fen()) return;
+          if (incomingVersion === stateVersion && message.fen === chess.fen()) {
+            draw();
+            return;
+          }
           try {
             chess.load(message.fen);
             stateVersion = incomingVersion;
