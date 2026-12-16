@@ -86,6 +86,17 @@ export async function equipCosmetic(type, id, pieceType = "q") {
   return data;
 }
 
+
+export async function getRoomChessSkins(roomId) {
+  if (!supabase || !roomId) return {};
+  const { data, error } = await supabase.functions.invoke("cosmetics", {
+    body:{action:"room_chess_skins",room_id:roomId}
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  return data?.skins_by_seat || {};
+}
+
 async function getEquippedCosmetic(type) {
   if (!supabase) return null;
   const { data:{user}, error:userError } = await supabase.auth.getUser();
