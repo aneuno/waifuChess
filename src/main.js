@@ -2,7 +2,8 @@ import { supabase } from "./supabase.js";
 import { initAuth, getUser, openAuthModal, signOut } from "./services/auth.js";
 import { listRooms, createRoom, joinRoom, subscribeRooms } from "./services/rooms.js";
 import { launchGame } from "./games/launcher.js";
-import { openCollection } from "./cosmetics-ui.js";
+import { openCosmeticsPage, openCollectionPage } from "./cosmetics-ui.js";
+import { preloadCosmetics } from "./services/cosmetics.js";
 
 const $ = (id) => document.getElementById(id);
 let currentFilter = "all";
@@ -33,10 +34,13 @@ function showView(view) {
   $("homeView").classList.toggle("hidden", view !== "home");
   $("gamesSection").classList.toggle("hidden", view !== "home");
   $("lobbyPreview").classList.toggle("hidden", view !== "home");
-  $("collectionHub").classList.toggle("hidden", view !== "home");
   $("lobbyView").classList.toggle("hidden", view !== "lobby");
+  $("cosmeticsView").classList.toggle("hidden", view !== "cosmetics");
+  $("collectionView").classList.toggle("hidden", view !== "collection");
   document.querySelectorAll(".nav-link, .sidebar-link[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   if (view === "lobby") refreshRooms();
+  if (view === "cosmetics") openCosmeticsPage();
+  if (view === "collection") openCollectionPage();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -96,10 +100,6 @@ function bindUI() {
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
   $("heroPlay").onclick = () => $("gamesSection").scrollIntoView({ behavior:"smooth" });
-  $("heroSummon").onclick = () => $("collectionHub").scrollIntoView({ behavior:"smooth" });
-  $("openChessSkins").onclick = () => openCollection("chess");
-  $("openCardAppearances").onclick = () => openCollection("cards");
-  $("openCollection").onclick = () => openCollection("all");
   $("heroRooms")?.addEventListener("click", () => showView("lobby"));
   $("viewAllRooms").onclick = () => showView("lobby");
   $("createRoom").onclick = handleCreateRoom;
@@ -126,6 +126,7 @@ if (!supabase) {
   toast("Preview mode: configure Supabase to enable accounts and multiplayer.");
 } else {
   await initAuth();
+  preloadCosmetics();
   await refreshAccount();
   supabase.auth.onAuthStateChange(async () => { await refreshAccount(); refreshRooms(); });
   roomsChannel = subscribeRooms(refreshRooms);
