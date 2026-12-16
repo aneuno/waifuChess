@@ -244,14 +244,16 @@ export class ChessRoom extends DurableObject {
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
 
-    const peers = this.ctx.getWebSockets();
+    const existingPeers = this.ctx.getWebSockets().filter(peer => peer !== server);
     let playerCount = Number(session.playerCount);
-    for (const peer of peers) {
-      const prior = peer.deserializeAttachment() || {};
+    for (const peer of existingPeers) {
+      let prior = {};
+      try { prior = peer.deserializeAttachment() || {}; } catch {}
       playerCount = Math.max(playerCount, Number(prior.playerCount || 1));
     }
-    for (const peer of peers) {
-      const prior = peer.deserializeAttachment() || {};
+    for (const peer of existingPeers) {
+      let prior = {};
+      try { prior = peer.deserializeAttachment() || {}; } catch {}
       peer.serializeAttachment({ ...prior, playerCount });
     }
     server.serializeAttachment({
@@ -263,7 +265,7 @@ export class ChessRoom extends DurableObject {
     });
 
     if (playerCount >= 2) {
-      for (const peer of peers) {
+      for (const peer of [...existingPeers, server]) {
         if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({ type: "ready" }));
       }
     }
@@ -486,17 +488,6 @@ export class ChessRoom extends DurableObject {
     const remaining = this.ctx.getWebSockets().filter(peer => peer !== socket && peer.readyState === WebSocket.OPEN);
     const game = attachment?.game || this.getLiveGame();
 
-    if (remaining.length) {
-      for (const peer of remaining) {
-        try {
-          const prior = peer.deserializeAttachment() || {};
-          peer.serializeAttachment({ ...prior, leaving: true });
-          peer.send(JSON.stringify({ type: "opponent_left" }));
-          peer.close(4001, "Opponent disconnected");
-        } catch {}
-      }
-    }
-
     if (game) {
       try {
         const saved = await this.persistGame(game);
@@ -510,6 +501,17 @@ export class ChessRoom extends DurableObject {
       await this.markRoomPlayersStale(game?.roomId || attachment?.roomId);
     } catch (error) {
       console.error("Unable to mark disconnected chess room stale:", error);
+    }
+
+    if (remaining.length) {
+      for (const peer of remaining) {
+        try {
+          const prior = peer.deserializeAttachment() || {};
+          peer.serializeAttachment({ ...prior, leaving: true });
+          peer.send(JSON.stringify({ type: "opponent_left" }));
+          peer.close(4001, "Opponent disconnected");
+        } catch {}
+      }
     }
   }
 
