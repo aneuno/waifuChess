@@ -13,7 +13,7 @@ The first service moved is real-time chess transport and authoritative move vali
 
 ## Why this design
 
-A move is no longer an HTTP Edge Function invocation plus a Postgres Realtime change event. A move is one small WebSocket message to the room Durable Object, validated in memory, then broadcast to both players. The room's latest FEN/version is checkpointed in Durable Object SQLite storage so hibernation/restarts do not reset the match.
+A move is no longer an HTTP Edge Function invocation plus a Postgres Realtime change event. A move is one small WebSocket message to the room Durable Object, validated in memory, then broadcast to both players. The live FEN/version is carried in hibernation-safe WebSocket attachments and checkpointed to Durable Object SQLite every 20 plies, at game end, and when the final player disconnects. This avoids a persistent storage write for every move.
 
 The worker does not contain a service-role key. It uses the public Supabase key plus the player's bearer token to verify identity and membership under existing RLS policies.
 
@@ -24,8 +24,12 @@ The worker does not contain a service-role key. It uses the public Supabase key 
 3. Configure the Supabase public key as a Worker secret:
 
    `npx wrangler secret put SUPABASE_ANON_KEY`
-
+   
    Enter the existing Supabase publishable key when prompted. Never use a service-role or secret key.
+
+   `npx wrangler secret put TICKET_SECRET`
+
+   Enter a new random secret of at least 32 characters. Keep it private; it is used to sign short-lived connection tickets.
 4. For local development run `npm run dev`.
 5. Check `http://localhost:8787/health`.
 
@@ -37,6 +41,7 @@ From this directory:
 npm install
 npx wrangler login
 npx wrangler secret put SUPABASE_ANON_KEY
+npx wrangler secret put TICKET_SECRET
 npm run deploy
 ```
 
@@ -44,8 +49,8 @@ Cloudflare account authentication and deployment are user-authorized steps. The 
 
 ## WebSocket protocol
 
-1. Request a one-time ticket with `POST https://<worker-host>/ticket/<room-uuid>` and the current Supabase access token in the `Authorization: Bearer <token>` header.
-2. Connect to `wss://<worker-host>/ws/chess/<room-uuid>?ticket=<one-time-ticket>`. The ticket expires after 60 seconds and is consumed on connection. The access token is never placed in the WebSocket URL.
+1. Request a short-lived signed ticket with `POST https://<worker-host>/ticket/<room-uuid>` and the current Supabase access token in the `Authorization: Bearer <token>` header.
+2. Connect to `wss://<worker-host>/ws/chess/<room-uuid>?ticket=<signed-ticket>`. The ticket expires after 30 seconds. The access token is never placed in the WebSocket URL.
 
 Send:
 
