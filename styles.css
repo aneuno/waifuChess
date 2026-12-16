@@ -920,3 +920,10 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
  .player-profile-about,.player-profile-editor,.player-profile-stats{padding:19px}
  .player-profile-editor .profile-edit-actions{flex-direction:column}
 }
+
+
+/* Per-game profile statistics */
+.profile-game-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:17px 0 0}
+.profile-game-tab{border:1px solid #ffffff18;background:#ffffff06;color:#aaa3b8;padding:9px 15px;font:600 11px 'Space Grotesk';cursor:pointer}
+.profile-game-tab:hover{border-color:#a78bfa77;color:#e5d9ff}
+.profile-game-tab.active{background:#a78bfa20;border-color:#a78bfa88;color:#e4d7ff}
