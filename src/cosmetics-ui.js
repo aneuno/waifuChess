@@ -105,7 +105,7 @@ function renderCollection(target,data,player) {
       <img src="${safe(item.image_url)}" alt="${safe(item.name)}" loading="lazy">
       <strong>${safe(item.name)}</strong><small>${safe(type==="skin"?pieceName(item.piece_type):"Card appearance")} · ${safe(rarityName[item.rarity]||item.rarity)} · ×${item.quantity}</small>
       ${type==="skin" ? `<label class="skin-piece-choice">Apply to <select data-piece-choice="${safe(item.id)}">${pieceChoices.map(piece=>`<option value="${piece}" ${piece===selectedPiece?"selected":""}>${pieceName(piece)}</option>`).join("")}</select></label>` : ""}
-      ${equipped?`<span class="equipped-label">EQUIPPED${type==="skin"?" · "+safe(pieceName(selectedPiece)):""}</span>`:`<button class="btn btn-outline btn-small" data-equip="${safe(type)}" data-id="${safe(item.id)}">Equip</button>`}
+      ${equipped?`<span class="equipped-label">EQUIPPED · ${safe(pieceName(selectedPiece))}</span>`:""}<button class="btn btn-outline btn-small" data-equip="${safe(type)}" data-id="${safe(item.id)}">${equipped?"Change piece":"Equip"}</button>
     </article>`;
   };
   target.innerHTML = `<div class="gacha-wallet"><span>YOUR GEMS</span><strong>${Number(player.gems).toLocaleString("en-US")}</strong></div>
