@@ -11,7 +11,7 @@ This is a progressive migration. It does not delete Supabase or alter existing a
 - One SQLite-backed Durable Object per chess room owns the live FEN/version, validates moves with `chess.js`, and broadcasts them over hibernatable WebSockets.
 - The frontend adapter is in `src/services/chess-realtime.js`; only multiplayer chess uses it. Tic-tac-toe, War, profiles, friends, and cosmetics continue using their existing Supabase paths.
 - Chess no longer sends a Supabase heartbeat every 20 seconds per player. Each active chess room uses one Durable Object alarm every 20 minutes to refresh room presence; a disconnect marks the room stale so the existing cleanup job can remove abandoned players. War and Tic-tac-toe keep their existing 20-second Supabase heartbeat.
-- The migration `supabase/migrations/202612160007_cloudflare_chess_presence.sql` changes the stale timeout to 22 minutes for chess only; other game modes retain the 90-second timeout. Apply this migration in Supabase SQL Editor before deploying the Worker.
+- The migration `supabase/migrations/202612160007_cloudflare_chess_presence.sql` changes the stale timeout to 25 minutes for chess only; other game modes retain the 90-second timeout. Apply this migration in Supabase SQL Editor before deploying the Worker.
 
 The Supabase access token is used only for the HTTPS ticket request. It is not put in the WebSocket URL or forwarded to the Durable Object. The WebSocket URL contains only a 30-second HMAC-signed ticket.
 
