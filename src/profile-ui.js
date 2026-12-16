@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { showModal, toast } from "./main.js";
+import { getFriendRelation, sendFriendRequest, respondFriendRequest, cancelFriendRequest } from "./services/friends.js";
 
 function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -35,6 +36,7 @@ export async function openPlayerProfile(userId) {
     const [{ data: authData }, profile] = await Promise.all([supabase.auth.getUser(), getProfile(userId)]);
     if (!profile) throw new Error("This player profile is unavailable.");
     const ownProfile = authData.user?.id === profile.id;
+    const friendRelation = ownProfile ? null : await getFriendRelation(userId);
     const date = profile.created_at
       ? new Intl.DateTimeFormat(undefined, { year:"numeric", month:"long" }).format(new Date(profile.created_at))
       : "Unknown";
@@ -49,6 +51,7 @@ export async function openPlayerProfile(userId) {
             <div class="player-profile-heading"><div class="eyebrow">PLAYER PROFILE</div><h1>${escapeHtml(profile.username || "Player")}</h1><div class="profile-member-since">Member since ${escapeHtml(date)}</div></div>
             ${ownProfile ? '<span class="player-profile-owner-tag">YOUR PROFILE</span>' : ""}
           </div>
+          ${!ownProfile ? `<div class="profile-friend-actions">${friendRelation?.status === "accepted" ? '<span class="friend-status accepted">FRIENDS ✓</span>' : friendRelation?.status === "pending" ? (friendRelation.requested_by === authData.user?.id ? '<button class="btn btn-outline" id="profileFriendAction">Request sent · Cancel</button>' : '<button class="btn btn-primary" id="profileFriendAction">Accept friend request</button>') : '<button class="btn btn-primary" id="profileFriendAction">＋ Add friend</button>'}</div>` : ""}
           <div class="player-profile-content">
             <section class="player-profile-about"><div class="eyebrow">OVERVIEW</div><h2>${ownProfile ? "Your space" : "Player"}</h2><p>${ownProfile ? "Your profile is visible to other WaifuChess players. Personalize it with an avatar and a banner." : "This is the public player profile."}</p></section>
             ${ownProfile ? `
@@ -66,6 +69,19 @@ export async function openPlayerProfile(userId) {
       </div>
     `, "profile-page-modal");
     document.getElementById("modalBackdrop").classList.add("profile-page-backdrop");
+    if (!ownProfile && friendRelation?.status !== "accepted") {
+      const action = document.getElementById("profileFriendAction");
+      action?.addEventListener("click", async () => {
+        action.disabled = true;
+        try {
+          if (!friendRelation) await sendFriendRequest(userId);
+          else if (friendRelation.requested_by === authData.user?.id) await cancelFriendRequest(userId);
+          else await respondFriendRequest(friendRelation.id, true);
+          toast(!friendRelation ? "Friend request sent." : friendRelation.requested_by === authData.user?.id ? "Friend request cancelled." : "Friend request accepted.");
+          await openPlayerProfile(userId);
+        } catch (error) { action.disabled = false; toast(error.message, "error"); }
+      });
+    }
     if (ownProfile) {
       document.getElementById("profileMediaForm").onsubmit = async event => {
         event.preventDefault();
