@@ -823,3 +823,43 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
 .room-host-profile{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;padding:2px 5px 2px 2px;border:1px solid transparent;background:transparent;color:#d4c2ff;font:inherit;cursor:pointer}
 .room-host-profile:hover{border-color:#a78bfa66;color:#fff}
 .room-host-profile .user-avatar{vertical-align:middle}
+
+/* Full-screen player profile page with animated image support. */
+.modal-backdrop.profile-page-backdrop{display:block!important;position:fixed;inset:0;padding:0;overflow-y:auto;place-items:initial;background:#0b0a11f5;backdrop-filter:blur(16px);z-index:50}
+.profile-page-modal{width:100%;max-width:none;height:100dvh;max-height:none;min-height:100dvh;margin:0;padding:0;overflow-y:auto;overflow-x:hidden;border:0;border-radius:0;background:#111019;box-shadow:none}
+.profile-page-modal .modal-close{position:fixed;z-index:8;top:20px;right:26px;width:42px;height:42px;display:grid;place-items:center;background:#111019bb;border:1px solid #ffffff35;color:#fff;font-size:27px}
+.player-profile-page{min-height:100%;background:radial-gradient(ellipse at 50% 0%,#33264466,transparent 55%),#111019}
+.player-profile-cover{height:clamp(210px,32vh,360px);position:relative;overflow:hidden;background:linear-gradient(120deg,#30253f,#171520 55%,#44304a)}
+.player-profile-cover:before{content:"";position:absolute;inset:0;background:linear-gradient(125deg,#b99aff22,transparent 45%,#e0a4cb20);pointer-events:none}
+.player-profile-banner-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.player-profile-cover-shade{position:absolute;inset:0;background:linear-gradient(0deg,#111019 0%,#11101918 58%,#09080b55 100%)}
+.player-profile-cover-label{position:absolute;left:max(24px,calc((100vw - 1120px)/2));bottom:22px;font:600 9px 'Space Grotesk';letter-spacing:2px;color:#ffffffa8}
+.player-profile-main{width:min(1120px,calc(100% - 48px));margin:-62px auto 0;position:relative;z-index:2;padding-bottom:70px}
+.player-profile-identity{display:flex;align-items:end;gap:22px;min-height:140px;padding-bottom:25px;border-bottom:1px solid #ffffff1a}
+.profile-page-modal .profile-avatar-large{--avatar-size:132px;flex-basis:132px;width:132px;height:132px;border:4px solid #171520;box-shadow:0 10px 38px #0009}
+.player-profile-heading{min-width:0;padding-bottom:6px}
+.player-profile-heading .eyebrow{margin-bottom:8px}
+.player-profile-heading h1{font:700 clamp(30px,5vw,46px)/1.05 'Space Grotesk';letter-spacing:-1.6px;margin:0 0 8px;overflow-wrap:anywhere}
+.player-profile-owner-tag{margin-left:auto;margin-bottom:12px;padding:8px 11px;border:1px solid #a78bfa55;background:#a78bfa14;color:#d4c2ff;font:600 9px 'Space Grotesk';letter-spacing:1.5px;white-space:nowrap}
+.player-profile-content{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:22px;padding-top:28px}
+.player-profile-about,.player-profile-editor{min-width:0;padding:25px;background:linear-gradient(145deg,#1d1b29,#171620);border:1px solid #ffffff16}
+.player-profile-about h2,.player-profile-editor h2{font:600 22px 'Space Grotesk';margin:12px 0}
+.player-profile-about p,.player-profile-editor>p{font-size:12px;line-height:1.75;color:var(--muted);margin:0}
+.player-profile-editor .form-stack{margin-top:22px}
+.profile-field-hint{font-size:10px;color:#8f899c;line-height:1.5}
+.player-profile-editor .field input{min-height:44px}
+.player-profile-editor .profile-edit-actions{margin-top:8px}
+@media(max-width:700px){
+ .profile-page-modal .modal-close{top:12px;right:12px}
+ .player-profile-cover{height:230px}
+ .player-profile-main{width:calc(100% - 28px);margin:-48px auto 0}
+ .player-profile-identity{align-items:center;gap:13px;flex-wrap:wrap;padding-bottom:18px}
+ .profile-page-modal .profile-avatar-large{--avatar-size:92px;flex-basis:92px;width:92px;height:92px}
+ .player-profile-heading h1{font-size:28px}
+ .player-profile-heading .eyebrow{font-size:8px}
+ .player-profile-owner-tag{margin-left:0;margin-bottom:0}
+ .player-profile-content{grid-template-columns:1fr;gap:12px;padding-top:15px}
+ .player-profile-about,.player-profile-editor{padding:19px}
+ .player-profile-editor .profile-edit-actions{flex-direction:column}
+ .player-profile-cover-label{left:15px;bottom:15px}
+}
