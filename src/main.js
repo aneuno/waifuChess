@@ -43,7 +43,7 @@ export function closeModal() {
 
 function showView(view) {
   $("homeView").classList.toggle("hidden", view !== "home");
-  $("gamesSection").classList.toggle("hidden", view !== "home");
+  $("gamesSection").classList.toggle("hidden", view !== "games");
   $("lobbyPreview").classList.toggle("hidden", view !== "home");
   $("lobbyView").classList.toggle("hidden", view !== "lobby");
   $("cosmeticsView").classList.toggle("hidden", view !== "cosmetics");
@@ -110,7 +110,7 @@ function bindUI() {
   $("modalBackdrop").addEventListener("click", e => { if (e.target === $("modalBackdrop")) closeModal(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
-  $("heroPlay").onclick = () => $("gamesSection").scrollIntoView({ behavior:"smooth" });
+  $("heroPlay").onclick = () => showView("games");
   $("heroRooms")?.addEventListener("click", () => showView("lobby"));
   $("viewAllRooms").onclick = () => showView("lobby");
   $("createRoom").onclick = handleCreateRoom;
