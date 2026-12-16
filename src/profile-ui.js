@@ -6,64 +6,87 @@ function escapeHtml(value = "") {
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
   }[char]));
 }
-
 export function avatarMarkup(profile = {}, size = 36) {
   const url = profile?.avatar_url || profile?.provider_avatar_url || "";
   return `<span class="user-avatar" style="--avatar-size:${size}px"><span class="avatar-fallback">?</span>${url ? `<img src="${escapeHtml(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>`;
 }
-
 export async function getProfile(userId) {
   if (!supabase || !userId) return null;
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id,username,avatar_url,provider_avatar_url,created_at")
-    .eq("id", userId)
-    .maybeSingle();
+  const { data, error } = await supabase.from("profiles")
+    .select("id,username,avatar_url,provider_avatar_url,banner_url,created_at")
+    .eq("id", userId).maybeSingle();
   if (error) throw error;
   return data;
 }
-
+function validImageUrl(value, label) {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error();
+    return true;
+  } catch {
+    toast(`${label} must be a valid HTTP or HTTPS image URL.`, "error");
+    return false;
+  }
+}
 export async function openPlayerProfile(userId) {
   if (!supabase || !userId) return;
   try {
-    const [{ data: authData }, profile] = await Promise.all([
-      supabase.auth.getUser(),
-      getProfile(userId)
-    ]);
+    const [{ data: authData }, profile] = await Promise.all([supabase.auth.getUser(), getProfile(userId)]);
     if (!profile) throw new Error("This player profile is unavailable.");
     const ownProfile = authData.user?.id === profile.id;
     const date = profile.created_at
       ? new Intl.DateTimeFormat(undefined, { year:"numeric", month:"long" }).format(new Date(profile.created_at))
       : "Unknown";
+    const banner = profile.banner_url ? `<img class="player-profile-banner-image" src="${escapeHtml(profile.banner_url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+    const avatar = avatarMarkup(profile, 116).replace('class="user-avatar"', 'class="user-avatar profile-avatar-large"');
     showModal(`
-      <div class="eyebrow">PLAYER PROFILE</div>
-      <div class="profile-hero">
-        ${avatarMarkup(profile, 104).replace('class="user-avatar"', 'class="user-avatar profile-avatar-large"')}
-        <div class="profile-hero-copy"><h2>${escapeHtml(profile.username)}</h2><div class="profile-member-since">Member since ${escapeHtml(date)}</div></div>
+      <div class="player-profile-page">
+        <div class="player-profile-cover">${banner}<div class="player-profile-cover-shade"></div><div class="player-profile-cover-label">WAIFUCHESS / PLAYER</div></div>
+        <div class="player-profile-main">
+          <div class="player-profile-identity">
+            ${avatar}
+            <div class="player-profile-heading"><div class="eyebrow">PLAYER PROFILE</div><h1>${escapeHtml(profile.username || "Player")}</h1><div class="profile-member-since">Member since ${escapeHtml(date)}</div></div>
+            ${ownProfile ? '<span class="player-profile-owner-tag">YOUR PROFILE</span>' : ""}
+          </div>
+          <div class="player-profile-content">
+            <section class="player-profile-about"><div class="eyebrow">OVERVIEW</div><h2>${ownProfile ? "Your space" : "Player"}</h2><p>${ownProfile ? "Your profile is visible to other WaifuChess players. Personalize it with an avatar and a banner." : "This is the public player profile."}</p></section>
+            ${ownProfile ? `
+              <section class="player-profile-editor">
+                <div class="eyebrow">PERSONALIZATION</div><h2>Customize your profile</h2>
+                <p>Paste direct image links. PNG, JPG, WEBP and animated GIF links are supported.</p>
+                <form id="profileMediaForm" class="form-stack">
+                  <div class="field"><label for="profileAvatarUrl">Profile picture URL</label><input id="profileAvatarUrl" type="url" maxlength="2048" placeholder="https://example.com/avatar.gif" value="${escapeHtml(profile.avatar_url || "")}"><small class="profile-field-hint">Leave empty to use your Discord/GitHub picture, or the ? icon.</small></div>
+                  <div class="field"><label for="profileBannerUrl">Banner URL</label><input id="profileBannerUrl" type="url" maxlength="2048" placeholder="https://example.com/banner.gif" value="${escapeHtml(profile.banner_url || "")}"><small class="profile-field-hint">Animated GIF banners are supported too.</small></div>
+                  <div class="profile-edit-actions"><button class="btn btn-primary" type="submit">Save changes</button><button class="btn btn-outline" type="button" id="resetProfileMedia">Reset images</button></div>
+                </form>
+              </section>` : ""}
+          </div>
+        </div>
       </div>
-      ${ownProfile ? `<div class="profile-edit-section"><h3>Profile picture</h3><p>Use a direct image link. Leave it empty to use your Discord or GitHub picture, or the default question mark.</p><form id="profileAvatarForm" class="form-stack"><div class="field"><label for="profileAvatarUrl">Image URL</label><input id="profileAvatarUrl" type="url" maxlength="2048" placeholder="https://example.com/image.png" value="${escapeHtml(profile.avatar_url || "")}"></div><div class="profile-edit-actions"><button class="btn btn-primary" type="submit">Save picture</button><button class="btn btn-outline" type="button" id="resetProfileAvatar">Reset</button></div></form></div>` : ""}
-    `, "profile-modal");
+    `, "profile-page-modal");
+    document.getElementById("modalBackdrop").classList.add("profile-page-backdrop");
     if (ownProfile) {
-      document.getElementById("profileAvatarForm").onsubmit = async event => {
+      document.getElementById("profileMediaForm").onsubmit = async event => {
         event.preventDefault();
-        const value = document.getElementById("profileAvatarUrl").value.trim();
-        if (value) {
-          let parsed;
-          try { parsed = new URL(value); } catch { toast("Enter a valid image URL.", "error"); return; }
-          if (!["http:", "https:"].includes(parsed.protocol)) { toast("Image links must start with http:// or https://.", "error"); return; }
-        }
-        const { error } = await supabase.rpc("set_profile_avatar", { p_avatar_url: value || null });
+        const avatarUrl = document.getElementById("profileAvatarUrl").value.trim();
+        const bannerUrl = document.getElementById("profileBannerUrl").value.trim();
+        if (!validImageUrl(avatarUrl, "Profile picture") || !validImageUrl(bannerUrl, "Banner")) return;
+        const submit = event.currentTarget.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        const { error } = await supabase.rpc("set_profile_media", { p_avatar_url: avatarUrl || null, p_banner_url: bannerUrl || null });
+        submit.disabled = false;
         if (error) { toast(error.message, "error"); return; }
-        toast("Profile picture updated.");
-        await openPlayerProfile(userId);
+        toast("Profile updated.");
         window.dispatchEvent(new Event("waifuchess:profile-updated"));
+        await openPlayerProfile(userId);
       };
-      document.getElementById("resetProfileAvatar").onclick = async () => {
-        const { error } = await supabase.rpc("set_profile_avatar", { p_avatar_url: null });
+      document.getElementById("resetProfileMedia").onclick = async () => {
+        const { error } = await supabase.rpc("set_profile_media", { p_avatar_url: null, p_banner_url: null });
         if (error) { toast(error.message, "error"); return; }
-        toast("Profile picture reset.");
-        await openPlayerProfile(userId);
+        toast("Profile images reset.");
         window.dispatchEvent(new Event("waifuchess:profile-updated"));
+        await openPlayerProfile(userId);
       };
     }
   } catch (error) {
