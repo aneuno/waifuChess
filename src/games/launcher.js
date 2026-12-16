@@ -5,6 +5,9 @@ import { Chess } from "https://esm.sh/chess.js@1.4.0";
 import { joinRoom } from "../services/rooms.js";
 import { getDefaultChessSkin, getDefaultCardAppearance, getRoomChessSkins } from "../services/cosmetics.js";
 import { avatarMarkup, openPlayerProfile } from "../profile-ui.js";
+import {
+  cloudflareEnabled, getCloudflareRoom, connectCloudflareRoom, leaveCloudflareRoom
+} from "../services/cloudflare.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
 const files = "abcdefgh";
@@ -20,6 +23,8 @@ function bindProfileButtons() {
 }
 let activeChannel = null;
 let activeRoomId = null;
+let activeBackend = "supabase";
+let activeSocket = null;
 let presenceTimer = null;
 
 async function leaveActiveRoom(roomId = activeRoomId) {
@@ -32,10 +37,19 @@ async function leaveActiveRoom(roomId = activeRoomId) {
     activeChannel = null;
   }
 
-  if (roomId && supabase) {
+  if (activeSocket) {
+    try { activeSocket.close(1000, "Leaving match"); } catch {}
+    activeSocket = null;
+  }
+
+  if (roomId && activeBackend === "cloudflare") {
+    try { await leaveCloudflareRoom(roomId); }
+    catch (error) { console.warn("Cloudflare room leave failed:", error.message); }
+  } else if (roomId && supabase) {
     const { error } = await supabase.rpc("leave_game_room", { p_room_id: roomId });
     if (error) toast(error.message, "error");
   }
+  activeBackend = "supabase";
 }
 
 function startRoomPresence(roomId) {
@@ -56,10 +70,59 @@ window.addEventListener("waifuchess:exit-game", () => {
   if (activeRoomId) void leaveActiveRoom(activeRoomId);
 });
 
+async function launchCloudflareChess(room) {
+  const user = await getUser();
+  if (!user) throw new Error("Sign in to join a match.");
+
+  let details = await getCloudflareRoom(room.id);
+  if (!details.players?.some(player => player.user_id === user.id)) {
+    await joinRoom(room.id);
+    details = await getCloudflareRoom(room.id);
+  }
+
+  const playerIds = (details.players || []).map(player => player.user_id);
+  let profileRows = [];
+  if (supabase && playerIds.length) {
+    const { data, error } = await supabase.from("profiles")
+      .select("id,username,avatar_url,provider_avatar_url")
+      .in("id", playerIds);
+    if (error) console.warn("Unable to load chess player profiles:", error.message);
+    profileRows = data || [];
+  }
+  const profileById = new Map(profileRows.map(profile => [profile.id, profile]));
+  const players = (details.players || []).map(player => ({
+    ...player,
+    profiles: profileById.get(player.user_id) || { username: player.user_id === user.id ? "You" : "Player" }
+  }));
+
+  let chessSkinsBySeat = {};
+  try { chessSkinsBySeat = await getRoomChessSkins(room.id); }
+  catch (error) { console.warn("Unable to load room chess skins:", error.message); }
+
+  const socket = await connectCloudflareRoom(room.id);
+  activeSocket = socket;
+  activeRoomId = room.id;
+  activeBackend = "cloudflare";
+  renderChess({
+    room: { ...details.room, ...room, backend: "cloudflare" },
+    state: details.state,
+    seat: players.find(player => player.user_id === user.id)?.seat ?? 0,
+    players,
+    local: false,
+    chessSkinsBySeat,
+    realtimeSocket: socket
+  });
+}
+
 export async function launchGame(room) {
   if (activeRoomId && activeRoomId !== room.id) await leaveActiveRoom(activeRoomId);
   if (activeChannel) { await supabase?.removeChannel(activeChannel); activeChannel = null; }
   if (room.local_bot) return launchLocalGame(room.game_type);
+  if (cloudflareEnabled && room.game_type === "chess") {
+    try { await launchCloudflareChess(room); }
+    catch (error) { toast(error.message, "error"); }
+    return;
+  }
   if (!supabase) return toast("Configure Supabase pour jouer en ligne.", "error");
   try {
     const user = await getUser();
@@ -85,7 +148,7 @@ export async function launchGame(room) {
   } catch(e) { toast(e.message, "error"); }
 }
 
-function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsBySeat=null}) {
+function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsBySeat=null,realtimeSocket=null}) {
   const initialFen = state?.state?.fen;
   const chess = new Chess(initialFen && initialFen !== "start" ? initialFen : undefined);
   let selected = null, legal = [], busy = false;
@@ -158,7 +221,28 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
     if(piece && piece.color===myColor) {selected=sq;legal=chess.moves({square:sq,verbose:true}).map(m=>m.to);} else {selected=null;legal=[];}
     draw();
   }
+  let pendingCloudMove = null;
   async function sendMove(_fen,move) {
+    if (realtimeSocket) {
+      if (realtimeSocket.readyState !== WebSocket.OPEN) {
+        busy=false;
+        toast("Connection lost. Rejoin the match to continue.", "error");
+        return;
+      }
+      busy=true;
+      pendingCloudMove = move;
+      try {
+        realtimeSocket.send(JSON.stringify({
+          type:"move", from:move.from, to:move.to, promotion:move.promotion || null
+        }));
+      } catch (error) {
+        busy=false;
+        pendingCloudMove=null;
+        toast(error.message || "Unable to send the move.", "error");
+      }
+      return;
+    }
+
     busy=true;
     try {
       const {data,error}=await supabase.functions.invoke("chess-action",{
@@ -171,24 +255,61 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
       stateVersion=Number(data.version ?? stateVersion+1);
       selected=null;legal=[];draw(move);
     } catch(e) {
-      // Restore the last server-confirmed position after a rejected move.
       const {data:latest,error:readError}=await supabase.from("game_states").select("state,version").eq("room_id",room.id).single();
       if(!readError && latest?.state?.fen) { chess.load(latest.state.fen); stateVersion=Number(latest.version||0); }
       selected=null;legal=[];draw();
       toast(e.message,"error");
     } finally {busy=false;}
   }
-  if(!local) {
+
+  if (realtimeSocket) {
+    realtimeSocket.onWaifuMessage(event => {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      if (message.type === "error") {
+        busy=false;
+        pendingCloudMove=null;
+        void getCloudflareRoom(room.id).then(latest => {
+          const fen=latest.state?.state?.fen;
+          if (fen) { chess.load(fen); stateVersion=Number(latest.state.version||0); }
+          selected=null;legal=[];draw();
+        }).catch(() => {});
+        toast(message.error || "The server rejected that move.", "error");
+        return;
+      }
+      if (message.type === "snapshot" || message.type === "state") {
+        const fen=message.state?.fen;
+        if (!fen) return;
+        const nextVersion=Number(message.version||0);
+        if (nextVersion < stateVersion) return;
+        const changedMove=message.state?.last_move || pendingCloudMove;
+        if (fen !== chess.fen()) chess.load(fen);
+        stateVersion=nextVersion;
+        pendingCloudMove=null;
+        busy=false;
+        selected=null;legal=[];
+        draw(changedMove);
+      }
+    });
+    realtimeSocket.addEventListener("close", () => {
+      busy=false;
+      if (activeSocket === realtimeSocket) {
+        toast("Connection to the chess server was lost.", "error");
+      }
+    });
+  } else if(!local) {
     activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},payload=>{
-      const fen=payload.new.state?.fen;stateVersion=Number(payload.new.version||stateVersion);if(fen && fen!==chess.fen()) {
+      const fen=payload.new.state?.fen;
+      stateVersion=Number(payload.new.version||stateVersion);
+      if(fen && fen!==chess.fen()) {
         try {
           const previous = new Chess(chess.fen());
           chess.load(fen);
           const next = new Chess(fen);
           let changedMove = null;
           for (let rank=0;rank<8 && !changedMove;rank++) for (let file=0;file<8;file++) {
-            const before=previous.board()[rank][file], after=next.board()[rank][file];
-            if (before && (!after || before.color!==after.color || before.type!==after.type)) {
+            const before=previous.board()[rank][file];
+            if (before && (!next.board()[rank][file] || next.board()[rank][file].color!==before.color || next.board()[rank][file].type!==before.type)) {
               const from=files[file]+(8-rank);
               for (let r2=0;r2<8 && !changedMove;r2++) for (let c2=0;c2<8;c2++) {
                 const oldPiece=previous.board()[r2][c2], newPiece=next.board()[r2][c2];
