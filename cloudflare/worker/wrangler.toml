@@ -1,0 +1,16 @@
+name = "waifuchess-realtime"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+[vars]
+SUPABASE_URL = "https://kwwowtxkztgbajprximz.supabase.co"
+
+[durable_objects]
+bindings = [
+  { name = "CHESS_ROOMS", class_name = "ChessRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChessRoom"]
