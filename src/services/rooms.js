@@ -6,11 +6,11 @@ import {
 } from "./game-server.js";
 
 export async function listRooms(filter = "all") {
-  const useCloudflare = gameServerEnabled && (filter === "all" || filter === "chess");
+  const useGameServer = gameServerEnabled && (filter === "all" || filter === "chess");
   const useSupabase = Boolean(supabase) && (!gameServerEnabled || filter !== "chess");
 
-  const [cloudRooms, legacyRooms] = await Promise.all([
-    useCloudflare ? listGameServerRooms(filter) : Promise.resolve([]),
+  const [gameRooms, legacyRooms] = await Promise.all([
+    useGameServer ? listGameServerRooms(filter) : Promise.resolve([]),
     (async () => {
       if (!useSupabase) return [];
       let q = supabase.from("rooms")
@@ -32,7 +32,7 @@ export async function listRooms(filter = "all") {
     })()
   ]);
 
-  return [...cloudRooms, ...legacyRooms]
+  return [...gameRooms, ...legacyRooms]
     .sort((a,b) => Number(b.created_at || 0) - Number(a.created_at || 0))
     .slice(0,30);
 }
@@ -60,7 +60,7 @@ export async function joinRoom(roomId, gameType = "chess", backend = null) {
     try {
       return await joinGameServerRoom(roomId);
     } catch (error) {
-      // A 404 means this is an older Supabase room, not a Cloudflare room.
+      // A 404 means this is an older Supabase room, not a game-server room.
       if (error.status !== 404) throw error;
     }
   }
