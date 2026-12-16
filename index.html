@@ -7,7 +7,7 @@
   <meta name="description" content="WaifuChess — online chess and card games with customizable piece and card appearances.">
   <title>WaifuChess</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=26180fe8">
+  <link rel="stylesheet" href="./styles.css?v=cosmetics-pages-2">
 </head>
 <body>
   <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
@@ -21,8 +21,8 @@
     </nav>
     <div class="sidebar-label">COLLECTION</div>
     <nav class="sidebar-nav">
-      <a class="sidebar-link" href="#collectionHub"><span class="sidebar-icon">✦</span><span>Cosmetics</span></a>
-      <a class="sidebar-link" href="#collectionHub"><span class="sidebar-icon">▤</span><span>My collection</span></a>
+      <button class="sidebar-link" data-view="cosmetics" title="Cosmetics"><span class="sidebar-icon">✦</span><span>Cosmetics</span></button>
+      <button class="sidebar-link" data-view="collection" title="My collection"><span class="sidebar-icon">▤</span><span>My collection</span></button>
     </nav>
     <div class="sidebar-spacer"></div>
     <div class="sidebar-footer"><span class="sidebar-status-dot"></span><span>COMMUNITY ONLINE</span></div>
@@ -37,7 +37,7 @@
     <section class="hero" id="homeView">
       <div class="hero-copy">
         <h1 class="hero-title">WaifuChess</h1>
-        <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroPlay">Play chess <span>↗</span></button><button class="btn btn-outline btn-large" id="heroSummon">View cosmetics</button></div>
+        <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroPlay">Play chess <span>↗</span></button></div>
       </div>
       <div class="hero-art">
         <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
@@ -54,9 +54,13 @@
         <article class="game-card"><div class="game-visual tic-visual"><div class="tic-symbol">× <i>○</i></div><span class="visual-tag">QUICK GAME</span></div><div class="game-info"><div><h3>Tic-Tac-Toe</h3><p>A little strategy game, perfect for a quick break.</p></div><span class="game-status">AVAILABLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="tictactoe">Play Tic-Tac-Toe <span>→</span></button></div></article>
       </div>
     </section>
-    <section class="section collection-hub" id="collectionHub">
-      <div class="section-heading"><div><h2>Cosmetics</h2></div></div>
-      <div class="collection-actions"><button class="collection-tile" id="openChessSkins"><span>♟</span><strong>Chess piece skins</strong><small>Customize your pieces</small></button><button class="collection-tile" id="openCardAppearances"><span>▧</span><strong>Card appearances</strong><small>Customize your cards</small></button><button class="collection-tile" id="openCollection"><span>▤</span><strong>My collection</strong><small>View available cosmetics</small></button></div>
+    <section class="section cosmetics-view hidden" id="cosmeticsView">
+      <div class="section-heading"><div><h2>Cosmetics</h2><p>Browse chess piece skins and card appearances.</p></div></div>
+      <div id="cosmeticsContent"><div class="empty-state">Loading cosmetics…</div></div>
+    </section>
+    <section class="section collection-view hidden" id="collectionView">
+      <div class="section-heading"><div><h2>My collection</h2><p>Your available cosmetic items.</p></div></div>
+      <div id="collectionContent"><div class="empty-state">Loading your collection…</div></div>
     </section>
     <section class="section lobby-preview" id="lobbyPreview"><div class="section-heading"><div><h2>Open rooms</h2></div><button class="btn btn-outline" id="viewAllRooms">View all rooms →</button></div><div id="homeRooms" class="room-list"><div class="empty-state">Sign in to discover available rooms.</div></div></section>
     <section class="section lobby-view hidden" id="lobbyView"><div class="section-heading"><div><h2>Game rooms</h2></div><button class="btn btn-primary" id="createRoom">＋ Create room</button></div><div class="lobby-toolbar"><div class="filter-tabs"><button class="filter-tab active" data-filter="all">All</button><button class="filter-tab" data-filter="chess">Chess</button><button class="filter-tab" data-filter="war">War</button><button class="filter-tab" data-filter="tictactoe">Tic-Tac-Toe</button></div><button class="btn btn-ghost btn-small" id="refreshRooms">↻ Refresh</button></div><div id="roomsList" class="room-list"><div class="empty-state">Loading rooms…</div></div></section>
