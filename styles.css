@@ -975,3 +975,14 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
  .chess-history{padding:13px;min-height:150px;max-height:210px}
  .game-modal .tic-board{width:min(48vh,100%)}
 }
+
+
+/* Improve white chess-piece contrast on light squares. */
+#chessBoard .piece-symbol.piece-white,
+#chessBoard .piece-skin-mark.white-piece {
+  color:#fffdf8;
+  -webkit-text-stroke:1.35px #393142;
+  paint-order:stroke fill;
+  text-shadow:0 1px 2px #17131dcc,0 0 4px #17131d99;
+  font-weight:600;
+}
