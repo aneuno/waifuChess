@@ -1,5 +1,6 @@
 import { supabase } from "../supabase.js";
 
+const CATALOG_URL = "https://raw.githubusercontent.com/aneuno/waifuChess/main/catalog/cosmetics.json";
 let catalogCache = null;
 let pendingLoad = null;
 let cacheTime = 0;
@@ -9,28 +10,37 @@ export function getCachedCosmetics() {
   return catalogCache;
 }
 
+function normalizeCatalog(source) {
+  if (!source || source.version !== 1 || !source.banners) {
+    throw new Error("The GitHub cosmetic catalogue has an invalid format.");
+  }
+  const skin = source.banners.skin || {};
+  const card = source.banners.card || {};
+  const chessSkins = Array.isArray(skin.items) ? skin.items.filter(item => item.enabled !== false) : [];
+  const cardAppearances = Array.isArray(card.items) ? card.items.filter(item => item.enabled !== false) : [];
+  return {
+    chessSkins,
+    cardAppearances,
+    rates: [
+      ...(skin.rates || []).map(row => ({...row,banner_type:"skin"})),
+      ...(card.rates || []).map(row => ({...row,banner_type:"card"}))
+    ],
+    banners: [
+      {banner_type:"skin",cost:Number(skin.cost ?? 120),enabled:chessSkins.length>0},
+      {banner_type:"card",cost:Number(card.cost ?? 100),enabled:cardAppearances.length>0}
+    ]
+  };
+}
+
 export async function preloadCosmetics(force = false) {
-  if (!supabase) return { chessSkins: [], cardAppearances: [], rates: [], banners: [] };
   if (!force && catalogCache && Date.now() - cacheTime < CACHE_TTL) return catalogCache;
   if (!force && pendingLoad) return pendingLoad;
 
   pendingLoad = (async () => {
-    const [chess, cards, rates, banners] = await Promise.all([
-      supabase.from("chess_piece_skins").select("id,name,image_url,piece_type,rarity,created_at").eq("enabled",true).order("created_at",{ascending:true}),
-      supabase.from("card_appearances").select("id,name,image_url,rarity,created_at").eq("enabled",true).order("created_at",{ascending:true}),
-      supabase.from("summon_rates").select("banner_type,rarity,rate").in("banner_type",["skin","card"]),
-      supabase.from("summon_banners").select("banner_type,cost,enabled").in("banner_type",["skin","card"])
-    ]);
-    if (chess.error) throw chess.error;
-    if (cards.error) throw cards.error;
-    if (rates.error) throw rates.error;
-    if (banners.error) throw banners.error;
-    catalogCache = {
-      chessSkins: chess.data || [],
-      cardAppearances: cards.data || [],
-      rates: rates.data || [],
-      banners: banners.data || []
-    };
+    const response = await fetch(CATALOG_URL, {cache:force ? "reload" : "default"});
+    if (!response.ok) throw new Error("Unable to load the cosmetic catalogue from GitHub.");
+    const source = await response.json();
+    catalogCache = normalizeCatalog(source);
     cacheTime = Date.now();
     return catalogCache;
   })();
@@ -58,22 +68,21 @@ export async function getPlayerCosmetics() {
 
 export async function performCosmeticSummon(type, count=1) {
   if (!supabase) throw new Error("Supabase is not configured.");
-  const { data, error } = await supabase.rpc("perform_cosmetic_summon", {
-    p_banner_type:type,
-    p_count:count
+  const { data, error } = await supabase.functions.invoke("cosmetics", {
+    body:{action:"summon",type,count}
   });
   if (error) throw error;
+  if (data?.error) throw new Error(data.error);
   return data;
 }
 
 export async function equipCosmetic(type, id, pieceType = "q") {
   if (!supabase) throw new Error("Supabase is not configured.");
-  const { data, error } = await supabase.rpc("equip_cosmetic", {
-    p_cosmetic_type:type,
-    p_cosmetic_id:id,
-    p_piece_type:pieceType
+  const { data, error } = await supabase.functions.invoke("cosmetics", {
+    body:{action:"equip",type,id,pieceType}
   });
   if (error) throw error;
+  if (data?.error) throw new Error(data.error);
   return data;
 }
 
@@ -83,13 +92,16 @@ async function getEquippedCosmetic(type) {
   if (userError) throw userError;
   if (!user) return null;
   const column = type === "skin" ? "chess_skin_id" : "card_appearance_id";
-  const { data, error } = await supabase.from("player_cosmetic_equipment").select(type === "skin" ? "chess_skin_id,chess_skin_piece_type" : column).eq("user_id",user.id).maybeSingle();
+  const { data, error } = await supabase.from("player_cosmetic_equipment")
+    .select(type === "skin" ? "chess_skin_id,chess_skin_piece_type" : column)
+    .eq("user_id",user.id).maybeSingle();
   if (error) throw error;
   const id = data?.[column];
   if (!id) return null;
   const catalog = await preloadCosmetics();
   return type === "skin"
-    ? (catalog.chessSkins.find(item => item.id === id) ? {...catalog.chessSkins.find(item => item.id === id), equipped_piece_type:data?.chess_skin_piece_type || "q"} : null)
+    ? (catalog.chessSkins.find(item => item.id === id)
+      ? {...catalog.chessSkins.find(item => item.id === id),equipped_piece_type:data?.chess_skin_piece_type || "q"} : null)
     : catalog.cardAppearances.find(item => item.id === id) || null;
 }
 
