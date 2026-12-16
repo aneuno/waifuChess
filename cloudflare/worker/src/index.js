@@ -351,7 +351,16 @@ export class ChessRoom extends DurableObject {
           if (checkpoint) {
             next.dbUpdatedAt = new Date().toISOString();
             await this.ctx.storage.put("game", next);
-            this.ctx.waitUntil(this.persistGame(next).catch(error => console.error("Chess checkpoint failed:", error)));
+            if (next.isGameOver) {
+              try {
+                next = await this.persistGame(next);
+                await this.ctx.storage.put("game", next);
+              } catch (error) {
+                console.error("Final chess checkpoint failed:", error);
+              }
+            } else {
+              this.ctx.waitUntil(this.persistGame(next).catch(error => console.error("Chess checkpoint failed:", error)));
+            }
           }
 
           for (const peer of this.ctx.getWebSockets()) {
