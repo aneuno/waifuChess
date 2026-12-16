@@ -74,7 +74,7 @@ async function refreshAccount() {
     $("openRegister").onclick = () => openAuthModal("register");
   } else {
     const name = user.user_metadata?.username || user.email?.split("@")[0] || "Player";
-    $("accountArea").innerHTML = `<span class="account-name">${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
+    $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
     $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
 }
