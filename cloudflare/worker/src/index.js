@@ -108,7 +108,7 @@ export class ChessRoom extends DurableObject {
     let game;
     try {
       await this.ctx.blockConcurrencyWhile(async () => {
-        game = await this.ctx.storage.get("game");
+        game = this.getLiveGame() || await this.ctx.storage.get("game");
         if (!game) {
           const roomId = url.pathname.split("/").pop();
           const initial = await this.supabaseGet(
@@ -132,13 +132,24 @@ export class ChessRoom extends DurableObject {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId: session.userId, seat: session.seat });
+    server.serializeAttachment({ userId: session.userId, seat: session.seat, game });
     server.send(JSON.stringify({ type: "state", fen: game.fen, version: game.version }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
   roomIdFromRequest(request) {
     return request.headers.get("x-waifuchess-room-id") || new URL(request.url).pathname.split("/").pop();
+  }
+
+  getLiveGame() {
+    let latest = null;
+    for (const peer of this.ctx.getWebSockets()) {
+      try {
+        const game = peer.deserializeAttachment()?.game;
+        if (game && (!latest || Number(game.version) > Number(latest.version))) latest = game;
+      } catch {}
+    }
+    return latest;
   }
 
   async supabaseGet(path, authorization) {
@@ -164,7 +175,7 @@ export class ChessRoom extends DurableObject {
     if (message?.type !== "move" || !message.move) return;
 
     await this.ctx.blockConcurrencyWhile(async () => {
-      const game = await this.ctx.storage.get("game");
+      const game = this.getLiveGame() || await this.ctx.storage.get("game");
       if (!game) {
         socket.send(JSON.stringify({ type: "error", error: "Game state unavailable" }));
         return;
@@ -184,7 +195,15 @@ export class ChessRoom extends DurableObject {
         if (!move) throw new Error("Illegal move");
 
         const next = { ...game, fen: chess.fen(), version: game.version + 1 };
-        await this.ctx.storage.put("game", next);
+        for (const peer of this.ctx.getWebSockets()) {
+          const prior = peer.deserializeAttachment() || {};
+          peer.serializeAttachment({ ...prior, game: next });
+        }
+        // Persist every 20 plies and at game end. Live state is carried by
+        // hibernation-safe WebSocket attachments between checkpoints.
+        if (next.version % 20 === 0 || chess.isGameOver()) {
+          await this.ctx.storage.put("game", next);
+        }
         const payload = JSON.stringify({
           type: "state",
           fen: next.fen,
@@ -205,7 +224,10 @@ export class ChessRoom extends DurableObject {
   }
 
   async webSocketClose(socket) {
-    try { socket.close(); } catch {}
+    try {
+      const game = socket.deserializeAttachment()?.game;
+      if (game) await this.ctx.storage.put("game", game);
+    } catch {}
   }
 
   async webSocketError(socket) {
