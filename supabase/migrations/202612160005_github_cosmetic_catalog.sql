@@ -10,7 +10,6 @@ revoke select on public.summon_banners, public.summon_rates from anon, authentic
 
 revoke all on function public.perform_cosmetic_summon(text,integer) from public, anon, authenticated;
 revoke all on function public.equip_cosmetic(text,text,text) from public, anon, authenticated;
-revoke all on function public.equip_cosmetic(text,text) from public, anon, authenticated;
 
 create or replace function public.perform_cosmetic_summon_from_catalog(
   p_user_id uuid,
