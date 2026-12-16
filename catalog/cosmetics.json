@@ -21,7 +21,16 @@
           "rate": 1
         }
       ],
-      "items": []
+      "items": [
+        {
+          "id": "midnight-piece-skin",
+          "name": "Midnight Piece Skin",
+          "image_url": "https://i.pinimg.com/1200x/cf/0f/00/cf0f0043521243f74ed2d773e59f8a32.jpg",
+          "piece_type": "all",
+          "rarity": "R",
+          "enabled": true
+        }
+      ]
     },
     "card": {
       "cost": 100,
