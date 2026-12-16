@@ -6,7 +6,7 @@ import { joinRoom } from "../services/rooms.js";
 import { getDefaultChessSkin, getDefaultCardAppearance, getRoomChessSkins } from "../services/cosmetics.js";
 import { avatarMarkup, openPlayerProfile } from "../profile-ui.js";
 import {
-  gameServerEnabled, getGameServerRoom, connectGameServerRoom, leaveGameServerRoom
+  gameServerEnabled, getGameServerRoom, getGameServerRoomSkins, connectGameServerRoom, leaveGameServerRoom
 } from "../services/game-server.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
@@ -96,8 +96,10 @@ async function launchGameServerChess(room) {
   }));
 
   let chessSkinsBySeat = {};
-  try { chessSkinsBySeat = await getRoomChessSkins(room.id); }
-  catch (error) { console.warn("Unable to load room chess skins:", error.message); }
+  try {
+    const result = await getGameServerRoomSkins(room.id);
+    chessSkinsBySeat = result?.skins_by_seat || {};
+  } catch (error) { console.warn("Unable to load room chess skins:", error.message); }
 
   const socket = await connectGameServerRoom(room.id);
   activeSocket = socket;
