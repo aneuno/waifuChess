@@ -265,7 +265,7 @@ function renderWar({room,state,seat,players,local,cardAppearance=null}) {
     const rank=ranks[rankIndex];
     const court=["J","Q","K"].includes(rank);
     const ace=rank==="A";
-    const pipCount=rankIndex+1;
+    const pipCount=rankIndex+2;
     const positions={
       2:["top","bottom"],
       3:["top","center","bottom"],
