@@ -1,7 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { Chess } from "chess.js";
-
-const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+import { START_FEN, applyChessMove, whiteSeatForRoom } from "./chess-rules.js";
 
 const json = (value, status = 200, extraHeaders = {}) => new Response(JSON.stringify(value), {
   status,
@@ -298,13 +297,6 @@ export class ChessRoom extends DurableObject {
     }
 
     if (message?.type !== "move" || !message.move) return;
-    if (!/^[a-h][1-8]$/.test(String(message.move.from || "")) ||
-        !/^[a-h][1-8]$/.test(String(message.move.to || "")) ||
-        (message.move.promotion && !["q", "r", "b", "n"].includes(message.move.promotion))) {
-      socket.send(JSON.stringify({ type: "error", error: "Invalid move format" }));
-      return;
-    }
-
     try {
       await this.ctx.blockConcurrencyWhile(async () => {
         const game = this.getLiveGame() || await this.ctx.storage.get("game");
@@ -327,25 +319,12 @@ export class ChessRoom extends DurableObject {
         }
 
         try {
-          const chess = new Chess(game.fen);
-          const whiteSeat = whiteSeatForRoom(game.roomId);
-          const expectedSeat = chess.turn() === "w" ? whiteSeat : 1 - whiteSeat;
-          if (attachment.seat !== expectedSeat) throw new Error("It is not your turn");
-
-          const move = chess.move({
-            from: message.move.from,
-            to: message.move.to,
-            ...(message.move.promotion ? { promotion: message.move.promotion } : {})
+          let next = applyChessMove({
+            game,
+            seat: attachment.seat,
+            move: message.move,
+            expectedVersion: message.version
           });
-          if (!move) throw new Error("Illegal move");
-
-          let next = {
-            ...game,
-            fen: chess.fen(),
-            version: Number(game.version) + 1,
-            lastMove: { from: move.from, to: move.to, promotion: move.promotion || null, san: move.san },
-            isGameOver: chess.isGameOver()
-          };
 
           const checkpoint = next.version % 20 === 0 || next.isGameOver;
           if (checkpoint) {
@@ -373,10 +352,10 @@ export class ChessRoom extends DurableObject {
             fen: next.fen,
             version: next.version,
             move: next.lastMove,
-            isGameOver: chess.isGameOver(),
-            isCheck: chess.isCheck(),
-            isCheckmate: chess.isCheckmate(),
-            isDraw: chess.isDraw()
+            isGameOver: next.isGameOver,
+            isCheck: next.isCheck,
+            isCheckmate: next.isCheckmate,
+            isDraw: next.isDraw
           });
           for (const peer of this.ctx.getWebSockets()) {
             if (peer.readyState === WebSocket.OPEN) peer.send(payload);
@@ -425,7 +404,3 @@ export class ChessRoom extends DurableObject {
   }
 }
 
-function whiteSeatForRoom(roomId) {
-  const digit = Number.parseInt(String(roomId).replaceAll("-", "").slice(0, 1), 16);
-  return Number.isFinite(digit) && digit % 2 === 0 ? 0 : 1;
-}
