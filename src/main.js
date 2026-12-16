@@ -130,8 +130,7 @@ async function refreshAccount() {
     renderSignedOutAccount();
   } else {
     const profile = await getProfile(user.id).catch(error => { console.warn("Unable to load player profile:", error.message); return null; });
-    const name = profile?.username || user.user_metadata?.username || user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.user_metadata?.full_name || user.user_metadata?.name || (user.email && !user.email.endsWith("@waifuchess.invalid") ? user.email.split("@")[0] : "Player");
-    $("accountArea").innerHTML = `<button class="account-profile-trigger" id="openOwnProfile" title="View your profile">${avatarMarkup(profile || { provider_avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture }, 34)}<span>${escapeHtml(name)}</span></button><button class="btn btn-ghost" id="logout">Log out</button>`;
+    $("accountArea").innerHTML = `<button class="account-profile-trigger" id="openOwnProfile" title="View your profile" aria-label="View your profile">${avatarMarkup(profile || { provider_avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture }, 38)}</button><button class="btn btn-ghost" id="logout">Log out</button>`;
     $("openOwnProfile").onclick = () => openPlayerProfile(user.id);
     $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
