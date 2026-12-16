@@ -113,7 +113,6 @@ async function joinRoom(env, user, roomId) {
   await env.DB.prepare(
     "UPDATE rooms SET status=CASE WHEN (SELECT COUNT(*) FROM room_players WHERE room_id=?)=2 THEN 'playing' ELSE 'waiting' END,updated_at=? WHERE id=?"
   ).bind(roomId, now, roomId).run();
-  await env.ROOMS.get(env.ROOMS.idFromName(roomId)).fetch("https://room.internal/touch");
   return json({ room_id: roomId, seat: member.seat });
 }
 
@@ -233,11 +232,8 @@ export class ChessRoom {
   }
 
   async fetch(request) {
-    if (new URL(request.url).pathname === "/touch" && request.method === "GET") {
-      await this.ctx.storage.setAlarm(Date.now() + 120_000);
-      return json({ ok: true });
-    }
     if (new URL(request.url).pathname === "/state" && request.method === "GET") {
+      await this.ctx.storage.setAlarm(Date.now() + 120_000);
       const state = await this.ensureState();
       return json({ fen: state.fen, version: state.version });
     }
