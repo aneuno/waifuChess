@@ -252,7 +252,58 @@ function renderWar({room,state,seat,players,local,cardAppearance=null}) {
   let last=state?.state?.last||null;
   showModal(`<div class="game-top"><div><div class="eyebrow">WAR · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="war-table"><div class="war-cards"><div><div class="playing-card" id="myCard">?</div><p>Your card</p></div><div style="font-size:20px;color:#a78bfa">VS</div><div><div class="playing-card" id="otherCard">?</div><p>Opponent</p></div></div><h3 id="warResult">Round ${round}</h3><button class="btn btn-primary" id="playWar">Draw cards</button><p id="warScore">Click to play a round.</p></div>`, "game-modal");
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
-  function showCards(a,b,result){const card=n=>{const rank=["2","3","4","5","6","7","8","9","10","J","Q","K","A"][n%13];return rank;};const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");aEl.textContent=card(a);bEl.textContent=card(b);aEl.className="playing-card "+(Math.floor(a/13)%2?"red":"");bEl.className="playing-card "+(Math.floor(b/13)%2?"red":"");if(cardAppearance?.image_url){for(const el of [aEl,bEl]){el.style.backgroundImage=`linear-gradient(#17151d88,#17151d88),url("${cardAppearance.image_url}")`;el.classList.add("custom-card-art");}}document.getElementById("warResult").textContent=result;document.getElementById("warScore").textContent=`Your card : ${card(a)} · Opponent : ${card(b)}`;}
+  function renderPlayingCard(element, value) {
+    const ranks=["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
+    const suits=[
+      {symbol:"♣",name:"clubs",red:false},
+      {symbol:"♦",name:"diamonds",red:true},
+      {symbol:"♥",name:"hearts",red:true},
+      {symbol:"♠",name:"spades",red:false}
+    ];
+    const rankIndex=value%13;
+    const suit=suits[Math.floor(value/13)]||suits[0];
+    const rank=ranks[rankIndex];
+    const court=["J","Q","K"].includes(rank);
+    const ace=rank==="A";
+    const pipCount=rankIndex+1;
+    const positions={
+      2:["top","bottom"],
+      3:["top","center","bottom"],
+      4:["top-left","top-right","bottom-left","bottom-right"],
+      5:["top-left","top-right","center","bottom-left","bottom-right"],
+      6:["top-left","top-right","middle-left","middle-right","bottom-left","bottom-right"],
+      7:["top-left","top-right","middle-left","middle-right","bottom-left","bottom-right","center"],
+      8:["top-left","top-right","middle-left","middle-right","bottom-left","bottom-right","upper-center","lower-center"],
+      9:["top-left","top-right","middle-left","middle-right","bottom-left","bottom-right","upper-center","center","lower-center"],
+      10:["top-left","top-right","middle-left","middle-right","bottom-left","bottom-right","upper-left","upper-right","lower-left","lower-right"]
+    };
+    const pipMarkup=(positions[pipCount]||[]).map(position=>`<span class="card-pip ${position}">${suit.symbol}</span>`).join("");
+    const faceMarkup=court
+      ? `<div class="card-face-figure"><span class="figure-crown">${rank==="J"?"♞":rank==="Q"?"♛":"♚"}</span><strong>${rank}</strong><small>${rank==="J"?"KNIGHT":rank==="Q"?"QUEEN":"KING"}</small></div>`
+      : ace
+        ? `<div class="card-ace">${suit.symbol}</div>`
+        : `<div class="card-pips">${pipMarkup}</div>`;
+    element.className=`playing-card ${suit.red?"red":"black"} ${court?"court-card":""} ${ace?"ace-card":""}`;
+    element.style.backgroundImage="";
+    element.innerHTML=`
+      <span class="card-corner card-corner-top"><strong>${rank}</strong><span>${suit.symbol}</span></span>
+      <span class="card-center">${faceMarkup}</span>
+      <span class="card-corner card-corner-bottom"><strong>${rank}</strong><span>${suit.symbol}</span></span>
+      <span class="card-suit-watermark">${suit.symbol}</span>`;
+    if(cardAppearance?.image_url){
+      element.style.backgroundImage=`linear-gradient(#19181e99,#19181e99),url("${cardAppearance.image_url}")`;
+      element.classList.add("custom-card-art");
+    }
+  }
+  function showCards(a,b,result){
+    const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");
+    renderPlayingCard(aEl,a);
+    renderPlayingCard(bEl,b);
+    document.getElementById("warResult").textContent=result;
+    const rank=value=>["2","3","4","5","6","7","8","9","10","J","Q","K","A"][value%13];
+    const suit=value=>["♣","♦","♥","♠"][Math.floor(value/13)]||"♣";
+    document.getElementById("warScore").textContent=`Your card: ${rank(a)}${suit(a)} · Opponent: ${rank(b)}${suit(b)}`;
+  }
   document.getElementById("playWar").onclick=async()=>{
     if(busy)return;
     if(local){
