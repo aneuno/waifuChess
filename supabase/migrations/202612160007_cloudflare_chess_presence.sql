@@ -15,6 +15,7 @@ declare
   v_new_host uuid;
   v_initial_state jsonb;
   v_removed integer := 0;
+  v_batch_removed integer := 0;
 begin
   for v_room_id in
     select distinct room_id
@@ -40,7 +41,8 @@ begin
       where room_id = v_room_id
         and last_seen_at < now() - interval '90 seconds';
     end if;
-    get diagnostics v_removed = row_count;
+    get diagnostics v_batch_removed = row_count;
+    v_removed := v_removed + v_batch_removed;
 
     select count(*) into v_count
     from public.room_players where room_id = v_room_id;
