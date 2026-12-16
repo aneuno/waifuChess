@@ -208,6 +208,7 @@ export class ChessRoom {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
+    this.moveQueue = Promise.resolve();
     this.ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS game_state (
         id INTEGER PRIMARY KEY CHECK (id=1),
@@ -248,6 +249,8 @@ export class ChessRoom {
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ userId, seat, roomId });
+    await this.ctx.storage.put("roomId", roomId);
+    await this.ctx.storage.setAlarm(Date.now() + 120_000);
     const state = await this.ensureState();
     server.send(JSON.stringify({ type: "snapshot", state: { fen: state.fen }, version: state.version, seat }));
     return new Response(null, {
@@ -258,6 +261,15 @@ export class ChessRoom {
   }
 
   async webSocketMessage(socket, message) {
+    this.moveQueue = this.moveQueue
+      .then(() => this.processMove(socket, message))
+      .catch(error => {
+        try { socket.send(JSON.stringify({ type: "error", error: error?.message || "Move processing failed." })); } catch {}
+      });
+    await this.moveQueue;
+  }
+
+  async processMove(socket, message) {
     let payload;
     try { payload = JSON.parse(typeof message === "string" ? message : new TextDecoder().decode(message)); }
     catch { socket.send(JSON.stringify({ type: "error", error: "Invalid message." })); return; }
@@ -269,6 +281,10 @@ export class ChessRoom {
 
     const attachment = socket.deserializeAttachment() || {};
     const state = await this.ensureState();
+    if (payload.expected_version != null && Number(payload.expected_version) !== Number(state.version)) {
+      socket.send(JSON.stringify({ type: "error", error: "The board has changed. Synchronizing the latest position." }));
+      return;
+    }
     const chess = new Chess(state.fen);
     const firstDigit = Number.parseInt(String(attachment.roomId || "").replaceAll("-", "").slice(0,1), 16);
     const whiteSeat = firstDigit % 2 === 0 ? 0 : 1;
