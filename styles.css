@@ -531,3 +531,29 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
 .side-label{display:inline-block;min-width:49px;margin-right:5px;padding:3px 5px;text-align:center;font-size:9px;font-weight:800;letter-spacing:.08em}
 .white-side-label{background:#f4eee5;color:#201b26;border:1px solid #fff}
 .black-side-label{background:#211d28;color:#f5eee5;border:1px solid #756b80}
+
+/* Refined monochrome chess pieces — muted site palette, no heavy outlines. */
+.piece-symbol.piece-white{
+  color:#e1dee8;
+  -webkit-text-stroke:0;
+  text-shadow:0 1px 2px #11101955;
+  font-weight:400;
+}
+.piece-symbol.piece-black{
+  color:#302d38;
+  -webkit-text-stroke:0;
+  text-shadow:0 1px 1px #ffffff30;
+  font-weight:400;
+}
+.piece-skin-mark.white-piece{
+  color:#e1dee8;
+  -webkit-text-stroke:0;
+  text-shadow:0 1px 2px #11101988;
+  font-weight:400;
+}
+.piece-skin-mark.black-piece{
+  color:#302d38;
+  -webkit-text-stroke:0;
+  text-shadow:0 1px 2px #e1dee866;
+  font-weight:400;
+}
