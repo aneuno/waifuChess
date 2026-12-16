@@ -106,32 +106,58 @@ function renderGacha(target,data,player) {
 
 function renderCollection(target,data,player) {
   if (!player.signedIn) {
-    target.innerHTML = '<div class="empty-state">Log in to see your personal collection. Cosmetic items are unlocked through their separate gachas.</div>';
+    target.innerHTML = '<div class="empty-state">Log in to see your personal collection.</div>';
     return;
   }
   const skins = ownedCards(data,player,"skin");
   const cards = ownedCards(data,player,"card");
-  const equippedSkin = player.equipment?.chess_skin_id;
-  const activeSkin = skins.find(item=>item.id===equippedSkin);
+  const equippedSkin = player.equipment?.chess_skin_id || null;
+  const equippedPiece = player.equipment?.chess_skin_piece_type || "q";
   const equippedCard = player.equipment?.card_appearance_id;
-  const makeCard = (item,type,equipped) => {
-    const pieceChoices = item.piece_type && item.piece_type!=="all" ? [item.piece_type] : ["q","k","r","b","n","p"];
-    const selectedPiece = player.equipment?.chess_skin_piece_type || "q";
-    if (type==="skin") return `<article class="skin-showcase-card ${equipped?"is-equipped":""}">
-      <div class="skin-showcase-image"><img src="${safe(item.image_url)}" alt="${safe(item.name)}" loading="lazy"><span class="skin-rarity">${safe(rarityName[item.rarity]||item.rarity)}</span>${equipped?'<span class="skin-active-tag">IN USE</span>':""}</div>
-      <div class="skin-showcase-info"><div><strong>${safe(item.name)}</strong><small>${safe(pieceName(item.piece_type))} · ×${item.quantity}</small></div>
-      <label class="skin-piece-choice">Apply to<select data-piece-choice="${safe(item.id)}">${pieceChoices.map(piece=>`<option value="${piece}" ${piece===selectedPiece?"selected":""}>${pieceName(piece)}</option>`).join("")}</select></label>
-      <button class="btn ${equipped?"btn-primary":"btn-outline"} btn-small" data-equip="${safe(type)}" data-id="${safe(item.id)}">${equipped?"Equipped":"Equip skin"}</button></div>
-    </article>`;
-    return `<article class="cosmetic-item owned-cosmetic"><img src="${safe(item.image_url)}" alt="${safe(item.name)}" loading="lazy"><strong>${safe(item.name)}</strong><small>Card appearance · ${safe(rarityName[item.rarity]||item.rarity)} · ×${item.quantity}</small>${equipped?'<span class="equipped-label">EQUIPPED</span>':""}<button class="btn btn-outline btn-small" data-equip="card" data-id="${safe(item.id)}">Equip</button></article>`;
+  const pieceTypes = ["k","q","r","b","n","p"];
+  const pieceGlyph = {k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+  let selectedPiece = equippedPiece;
+
+  const renderWardrobe = () => {
+    const active = skins.find(item=>item.id===equippedSkin);
+    const compatible = skins.filter(item=>!item.piece_type || item.piece_type==="all" || item.piece_type===selectedPiece);
+    const selectedIsActive = equippedSkin && equippedPiece===selectedPiece;
+    target.innerHTML = `<div class="gacha-wallet"><span>YOUR GEMS</span><strong>${Number(player.gems).toLocaleString("en-US")}</strong></div>
+      <div id="collectionStatus" class="collection-status" aria-live="polite"></div>
+      <section class="wardrobe-screen">
+        <header class="wardrobe-header"><div><span class="eyebrow">PERSONALIZE YOUR CHESS SET</span><h2>Piece wardrobe</h2><p>Select a piece, then choose its appearance.</p></div><span class="wardrobe-count">${skins.length} SKINS OWNED</span></header>
+        <div class="wardrobe-layout">
+          <section class="wardrobe-preview-panel">
+            <div class="wardrobe-preview-stage ${selectedIsActive?"has-skin":""}">
+              ${selectedIsActive&&active?'<img class="wardrobe-preview-image" src="'+safe(active.image_url)+'" alt="'+safe(active.name)+'">':'<div class="wardrobe-default-piece">'+pieceGlyph[selectedPiece]+'</div>'}
+              <span class="wardrobe-preview-label">${selectedIsActive&&active?"EQUIPPED SKIN":"ORIGINAL APPEARANCE"}</span>
+            </div>
+            <div class="wardrobe-preview-details"><span class="eyebrow">SELECTED PIECE</span><h3>${pieceName(selectedPiece)}</h3><p>${selectedIsActive&&active?safe(active.name):"Classic WaifuChess design"}</p><span class="wardrobe-state">${selectedIsActive?"● CUSTOM APPEARANCE ACTIVE":"● ORIGINAL APPEARANCE ACTIVE"}</span></div>
+          </section>
+          <aside class="wardrobe-controls">
+            <section class="wardrobe-piece-picker"><div class="wardrobe-column-heading"><span class="eyebrow">01 / SELECT PIECE</span><small>Choose which piece to customize</small></div>
+              <div class="wardrobe-piece-grid">${pieceTypes.map(type=>'<button class="wardrobe-piece-button '+(selectedPiece===type?"selected":"")+'" data-select-piece="'+type+'" aria-pressed="'+(selectedPiece===type)+'"><span>'+pieceGlyph[type]+'</span><small>'+pieceName(type)+'</small></button>').join("")}</div>
+            </section>
+            <section class="wardrobe-skin-picker"><div class="wardrobe-column-heading"><span class="eyebrow">02 / SELECT APPEARANCE</span><small>Only your unlocked skins are shown</small></div>
+              <div class="wardrobe-skin-list">
+                <button class="wardrobe-skin-option ${!selectedIsActive?"selected":""}" data-select-default><span class="wardrobe-option-art default-option-art">${pieceGlyph[selectedPiece]}</span><span class="wardrobe-option-copy"><strong>Original</strong><small>Classic chess appearance</small></span><span class="wardrobe-option-check">${!selectedIsActive?"✓":""}</span></button>
+                ${compatible.map(item=>'<button class="wardrobe-skin-option '+(selectedIsActive&&item.id===equippedSkin?"selected":"")+'" data-select-skin="'+safe(item.id)+'"><span class="wardrobe-option-art"><img src="'+safe(item.image_url)+'" alt="" loading="lazy"></span><span class="wardrobe-option-copy"><strong>'+safe(item.name)+'</strong><small>'+safe(rarityName[item.rarity]||item.rarity)+' · ×'+item.quantity+'</small></span><span class="wardrobe-option-check">'+(selectedIsActive&&item.id===equippedSkin?"✓":"")+'</span></button>').join("")}
+                ${compatible.length?"":'<p class="wardrobe-no-skins">No unlocked skins for this piece yet.</p>'}
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+      <section class="cosmetic-category wardrobe-cards-section"><h3>Card appearances <span>${cards.length}</span></h3><div class="cosmetic-grid">${cards.map(item=>'<article class="cosmetic-item owned-cosmetic"><img src="'+safe(item.image_url)+'" alt="'+safe(item.name)+'" loading="lazy"><strong>'+safe(item.name)+'</strong><small>Card appearance · '+safe(rarityName[item.rarity]||item.rarity)+' · ×'+item.quantity+'</small>'+(item.id===equippedCard?'<span class="equipped-label">EQUIPPED</span>':"")+'<button class="btn btn-outline btn-small" data-equip-card="'+safe(item.id)+'">Equip</button></article>').join("")||'<div class="empty-state">No card appearances unlocked yet.</div>'}</div></section>`;
+    target.querySelectorAll("[data-select-piece]").forEach(button=>button.addEventListener("click",()=>{selectedPiece=button.dataset.selectPiece;renderWardrobe();}));
+    target.querySelector("[data-select-default]")?.addEventListener("click",async()=>{
+      if (!equippedSkin || equippedPiece!==selectedPiece) { renderWardrobe(); return; }
+      await runUnequipSkin(target);
+    });
+    target.querySelectorAll("[data-select-skin]").forEach(button=>button.addEventListener("click",()=>runEquip(target,"skin",button.dataset.selectSkin,selectedPiece)));
+    target.querySelectorAll("[data-equip-card]").forEach(button=>button.addEventListener("click",()=>runEquip(target,"card",button.dataset.equipCard)));
   };
-  target.innerHTML = `<div class="gacha-wallet"><span>YOUR GEMS</span><strong>${Number(player.gems).toLocaleString("en-US")}</strong></div>
-    <div id="collectionStatus" class="collection-status" aria-live="polite"></div>
-    <section class="skin-wardrobe"><div class="skin-wardrobe-heading"><div><span class="eyebrow">CHESS APPEARANCE</span><h3>Piece skins</h3><p>Choose your own piece style. Opponent cosmetics remain independent.</p></div><span class="wardrobe-count">${skins.length} UNLOCKED</span></div><div class="skin-current-panel ${equippedSkin?"":"is-default"}"><div class="skin-current-art">${activeSkin?`<img class="skin-current-image" src="${safe(activeSkin.image_url)}" alt="${safe(activeSkin.name)}">`:`<div class="default-piece-preview">♚<span>♞</span>♜</div>`}<div class="current-art-caption">${activeSkin?"EQUIPPED SKIN":"STANDARD SET"}</div></div><div class="skin-current-copy"><span class="eyebrow">${equippedSkin?"CURRENTLY EQUIPPED":"DEFAULT APPEARANCE"}</span><h4>${skins.find(item=>item.id===equippedSkin)?.name || "Classic chess pieces"}</h4><p>${equippedSkin?"Your selected skin is applied only to the chosen piece type.":"The original WaifuChess appearance is active."}</p>${equippedSkin?'<button class="btn btn-primary" data-unequip-skin>Use default appearance</button>':'<span class="default-active-label">✓ DEFAULT SET ACTIVE</span>'}</div></div></section>
-    <section class="cosmetic-category"><h3>Chess piece skins <span>${skins.length}</span></h3><div class="cosmetic-grid">${skins.map(item=>makeCard(item,"skin",item.id===equippedSkin)).join("")||'<div class="empty-state">No chess skins unlocked yet. Try the Piece Skin Gacha.</div>'}</div></section>
-    <section class="cosmetic-category"><h3>Card appearances <span>${cards.length}</span></h3><div class="cosmetic-grid">${cards.map(item=>makeCard(item,"card",item.id===equippedCard)).join("")||'<div class="empty-state">No card appearances unlocked yet. Try the Card Gacha when rewards are available.</div>'}</div></section>`;
-  target.querySelectorAll("[data-equip]").forEach(button=>button.addEventListener("click",()=>{const choice=target.querySelector(`[data-piece-choice="${CSS.escape(button.dataset.id)}"]`);runEquip(target,button.dataset.equip,button.dataset.id,choice?.value||"q");}));
-  target.querySelector("[data-unequip-skin]")?.addEventListener("click",()=>runUnequipSkin(target));
+  renderWardrobe();
 }
 
 async function show(targetId,collection=false) {
