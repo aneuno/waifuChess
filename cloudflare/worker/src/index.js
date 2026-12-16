@@ -221,7 +221,7 @@ export class ChessRoom extends DurableObject {
 
     let game;
     try {
-      await this.ctx.blockConcurrencyWhile(async () => {
+      await this.runExclusive(async () => {
         game = this.getLiveGame() || await this.ctx.storage.get("game");
         const databaseWasReset = game &&
           session.updatedAt && game.dbUpdatedAt &&
