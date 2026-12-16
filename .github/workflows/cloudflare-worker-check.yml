@@ -9,6 +9,7 @@ on:
       - "src/games/launcher.js"
       - "src/services/chess-realtime.js"
       - "supabase/migrations/202612160008_cloudflare_chess_presence.sql"
+      - "supabase/migrations/202612160009_chess_rpc_optimization.sql"
       - ".github/workflows/cloudflare-worker-check.yml"
   pull_request:
     branches:
@@ -18,6 +19,7 @@ on:
       - "src/games/launcher.js"
       - "src/services/chess-realtime.js"
       - "supabase/migrations/202612160008_cloudflare_chess_presence.sql"
+      - "supabase/migrations/202612160009_chess_rpc_optimization.sql"
       - ".github/workflows/cloudflare-worker-check.yml"
 
 jobs:
