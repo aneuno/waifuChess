@@ -5,6 +5,17 @@ import { launchGame } from "./games/launcher.js";
 import { openCosmeticsPage, openCollectionPage } from "./cosmetics-ui.js";
 import { preloadCosmetics } from "./services/cosmetics.js";
 
+// Detect the device layout without changing any game or account behavior.
+function updateDeviceLayout() {
+  const compact = window.matchMedia("(max-width: 760px)").matches ||
+    (window.matchMedia("(pointer: coarse)").matches && window.matchMedia("(max-width: 1024px)").matches);
+  document.documentElement.dataset.device = compact ? "mobile" : "desktop";
+}
+updateDeviceLayout();
+const mobileLayoutQuery = window.matchMedia("(max-width: 760px), (pointer: coarse) and (max-width: 1024px)");
+if (mobileLayoutQuery.addEventListener) mobileLayoutQuery.addEventListener("change", updateDeviceLayout);
+else mobileLayoutQuery.addListener(updateDeviceLayout);
+
 const $ = (id) => document.getElementById(id);
 let currentFilter = "all";
 let roomsChannel = null;
