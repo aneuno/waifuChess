@@ -387,10 +387,11 @@ export class ChessRoom extends DurableObject {
     if (message?.type === "leave") {
       await this.runExclusive(async () => {
       const currentAttachment = socket.deserializeAttachment() || attachment;
+      const currentGame = this.getLiveGame() || currentAttachment.game || await this.ctx.storage.get("game");
       socket.serializeAttachment({ ...currentAttachment, leaving: true });
-      if (attachment.game) {
+      if (currentGame) {
         try {
-          const saved = await this.persistGame(attachment.game);
+          const saved = await this.persistGame(currentGame);
           await this.ctx.storage.put("game", saved);
         } catch (error) {
           console.error("Chess leave checkpoint failed:", error);
@@ -398,7 +399,7 @@ export class ChessRoom extends DurableObject {
         }
       }
       try {
-        await this.markRoomPlayersStale(attachment.game?.roomId || attachment.roomId);
+        await this.markRoomPlayersStale(currentGame?.roomId || currentAttachment.roomId);
       } catch (error) {
         console.error("Unable to mark the abandoned chess room stale:", error);
       }
