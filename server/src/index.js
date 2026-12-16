@@ -298,6 +298,13 @@ function scheduleDisconnectCleanup(roomId, userId) {
   disconnectTimers.set(key, timer);
 }
 
+const persistMoveTx = db.transaction((roomId, fen, version, now, status) => {
+  db.prepare("UPDATE game_states SET fen=?,version=?,updated_at=? WHERE room_id=?")
+    .run(fen, version, now, roomId);
+  db.prepare("UPDATE rooms SET updated_at=?,status=? WHERE id=?")
+    .run(now, status, roomId);
+});
+
 function handleMove(socket, rawMessage) {
   let payload;
   try {
@@ -340,10 +347,13 @@ function handleMove(socket, rawMessage) {
 
   const nextVersion = Number(state.version) + 1;
   const now = Math.floor(Date.now() / 1000);
-  db.prepare("UPDATE game_states SET fen=?,version=?,updated_at=? WHERE room_id=?")
-    .run(chess.fen(), nextVersion, now, socket.roomId);
-  db.prepare("UPDATE rooms SET updated_at=?,status=? WHERE id=?")
-    .run(now, chess.isGameOver() ? "finished" : "playing", socket.roomId);
+  persistMoveTx(
+    socket.roomId,
+    chess.fen(),
+    nextVersion,
+    now,
+    chess.isGameOver() ? "finished" : "playing"
+  );
 
   broadcast(socket.roomId, {
     type: "state",
@@ -448,6 +458,11 @@ const wss = new WebSocketServer({
 });
 
 server.on("upgrade", async (req, socket, head) => {
+  if (req.headers.origin !== APP_ORIGIN) {
+    socket.write("HTTP/1.1 403 Forbidden\\r\\n\\r\\n");
+    socket.destroy();
+    return;
+  }
   const url = new URL(req.url, "http://localhost");
   const match = url.pathname.match(/^\/api\/rooms\/([0-9a-f-]{36})\/connect$/i);
   if (!match) {
@@ -479,6 +494,8 @@ server.on("upgrade", async (req, socket, head) => {
     }
 
     wss.handleUpgrade(req, socket, head, ws => {
+      ws.isAlive = true;
+      ws.on("pong", () => { ws.isAlive = true; });
       ws.userId = user.id;
       ws.seat = membership.seat;
       ws.roomId = roomId;
@@ -510,8 +527,26 @@ server.on("upgrade", async (req, socket, head) => {
 });
 
 setInterval(() => {
+  for (const sockets of socketsByRoom.values()) {
+    for (const socket of sockets) {
+      if (socket.isAlive === false) {
+        socket.terminate();
+        continue;
+      }
+      socket.isAlive = false;
+      socket.ping();
+    }
+  }
+}, 30_000).unref();
+
+setInterval(() => {
   const cutoff = Math.floor(Date.now() / 1000) - 86_400;
-  db.prepare("DELETE FROM rooms WHERE updated_at < ?").run(cutoff);
+  const stale = db.prepare("SELECT id FROM rooms WHERE updated_at < ?").all(cutoff);
+  for (const room of stale) {
+    if (!socketsByRoom.get(room.id)?.size) {
+      db.prepare("DELETE FROM rooms WHERE id=?").run(room.id);
+    }
+  }
 }, 60 * 60 * 1000).unref();
 
 server.listen(PORT, HOST, () => {
