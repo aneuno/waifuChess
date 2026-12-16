@@ -5,6 +5,7 @@ import { launchGame } from "./games/launcher.js";
 import { openCosmeticsPage, openCollectionPage } from "./cosmetics-ui.js";
 import { preloadCosmetics } from "./services/cosmetics.js";
 import { getProfile, avatarMarkup, openPlayerProfile } from "./profile-ui.js";
+import { renderFriendsPage } from "./friends-ui.js";
 
 // Detect the device layout without changing any game or account behavior.
 function updateDeviceLayout() {
@@ -20,6 +21,7 @@ else mobileLayoutQuery.addListener(updateDeviceLayout);
 const $ = (id) => document.getElementById(id);
 let currentFilter = "all";
 let roomsChannel = null;
+let activeView = "home";
 
 export function toast(message, type = "") {
   const node = document.createElement("div");
@@ -48,18 +50,20 @@ const VIEW_SECTIONS = {
   games: ["gamesSection"],
   lobby: ["lobbyView"],
   cosmetics: ["cosmeticsView"],
-  collection: ["collectionView"]
+  collection: ["collectionView"],
+  friends: ["friendsView"]
 };
 
 function showView(view) {
   if (!Object.prototype.hasOwnProperty.call(VIEW_SECTIONS, view)) return;
+  activeView = view;
 
   // Every top-level page is controlled in one place to prevent sections
   // from accidentally remaining visible on the wrong page.
   const visibleSections = new Set(VIEW_SECTIONS[view]);
   for (const sectionId of [
     "homeView", "gamesSection", "lobbyPreview",
-    "lobbyView", "cosmeticsView", "collectionView"
+    "lobbyView", "cosmeticsView", "collectionView", "friendsView"
   ]) {
     $(sectionId).classList.toggle("hidden", !visibleSections.has(sectionId));
   }
@@ -74,6 +78,7 @@ function showView(view) {
   if (view === "lobby") refreshRooms();
   if (view === "cosmetics") openCosmeticsPage();
   if (view === "collection") openCollectionPage();
+  if (view === "friends") renderFriendsPage();
   window.scrollTo(0, 0);
 }
 
@@ -180,7 +185,7 @@ if (!supabase) {
 } else {
   await initAuth();
   await refreshAccount();
-  supabase.auth.onAuthStateChange(async () => { await refreshAccount(); refreshRooms(); });
+  supabase.auth.onAuthStateChange(async () => { await refreshAccount(); refreshRooms(); if (activeView === "friends") renderFriendsPage(); });
   roomsChannel = subscribeRooms(refreshRooms);
   refreshRooms();
 }
