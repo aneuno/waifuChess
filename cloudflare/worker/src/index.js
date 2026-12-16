@@ -184,14 +184,25 @@ export class ChessRoom extends DurableObject {
     if (!peers.length) return;
 
     let roomId = null;
+    const connectedUserIds = new Set();
     for (const peer of peers) {
-      try { roomId = peer.deserializeAttachment()?.game?.roomId || roomId; } catch {}
+      try {
+        const attachment = peer.deserializeAttachment();
+        roomId = attachment?.game?.roomId || roomId;
+        if (/^[0-9a-f-]{36}$/i.test(attachment?.userId || "")) {
+          connectedUserIds.add(attachment.userId);
+        }
+      } catch {}
     }
-    if (!roomId) return;
+    if (!roomId || !connectedUserIds.size) return;
 
     const serviceKey = this.env.SUPABASE_SERVICE_ROLE_KEY;
+    const filters = new URLSearchParams({
+      room_id: "eq." + roomId,
+      user_id: "in.(" + [...connectedUserIds].join(",") + ")"
+    });
     const response = await fetch(
-      this.env.SUPABASE_URL + "/rest/v1/room_players?room_id=eq." + encodeURIComponent(roomId),
+      this.env.SUPABASE_URL + "/rest/v1/room_players?" + filters.toString(),
       {
         method: "PATCH",
         headers: {
