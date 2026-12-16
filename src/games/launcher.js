@@ -51,23 +51,27 @@ async function requestChessLeave(socket) {
 }
 
 async function leaveActiveRoom(roomId = activeRoomId, notifyServer = true) {
-  if (presenceTimer) clearInterval(presenceTimer);
-  presenceTimer = null;
-  let socket = activeChessSocket;
-  if (activeRoomId === roomId) activeRoomId = null;
-  if (!socket && activeChessConnection) {
-    try { socket = await activeChessConnection; } catch {}
-  }
-  if (socket) {
-    activeChessSocket = null;
-    if (notifyServer) await requestChessLeave(socket);
-    try { socket.close(1000, "Player left"); } catch {}
-  }
-  activeChessConnection = null;
+  const leavingActiveRoom = activeRoomId === roomId;
+  let socket = leavingActiveRoom ? activeChessSocket : null;
 
-  if (activeChannel && supabase) {
-    await supabase.removeChannel(activeChannel);
-    activeChannel = null;
+  if (leavingActiveRoom) {
+    if (presenceTimer) clearInterval(presenceTimer);
+    presenceTimer = null;
+    activeRoomId = null;
+    if (!socket && activeChessConnection) {
+      try { socket = await activeChessConnection; } catch {}
+    }
+    if (socket) {
+      activeChessSocket = null;
+      if (notifyServer) await requestChessLeave(socket);
+      try { socket.close(1000, "Player left"); } catch {}
+    }
+    activeChessConnection = null;
+
+    if (activeChannel && supabase) {
+      await supabase.removeChannel(activeChannel);
+      activeChannel = null;
+    }
   }
 
   if (roomId && supabase) {
