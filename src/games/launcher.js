@@ -71,7 +71,8 @@ export async function launchGame(room) {
 }
 
 function renderChess({room,state,seat,players,local,chessSkin=null}) {
-  const chess = new Chess(state?.state?.fen || undefined);
+  const initialFen = state?.state?.fen;
+  const chess = new Chess(initialFen && initialFen !== "start" ? initialFen : undefined);
   let selected = null, legal = [], busy = false;
   let stateVersion = Number(state?.version || 0);
   const me = players?.find(p=>p.seat===seat)?.profiles?.username || "You";
@@ -140,10 +141,45 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       const fen=payload.new.state?.fen;stateVersion=Number(payload.new.version||stateVersion);if(fen && fen!==chess.fen()) {try{chess.load(fen);selected=null;legal=[];draw();}catch{}}
     }).subscribe();
   }
+  function evaluateChessPosition(position) {
+    if (position.isCheckmate()) return position.turn() === "w" ? -10000 : 10000;
+    if (position.isDraw()) return 0;
+    const values = { p:100, n:320, b:330, r:500, q:900, k:0 };
+    let score = 0;
+    for (const row of position.board()) for (const piece of row) {
+      if (!piece) continue;
+      score += (piece.color === "w" ? 1 : -1) * values[piece.type];
+    }
+    return score;
+  }
+  function chooseBotChessMove(position) {
+    const moves = position.moves({ verbose:true });
+    if (!moves.length) return null;
+    let bestScore = Infinity;
+    let bestMoves = [];
+    for (const candidate of moves) {
+      const afterBot = new Chess(position.fen());
+      afterBot.move({ from:candidate.from, to:candidate.to, promotion:candidate.promotion || "q" });
+      let score;
+      if (afterBot.isGameOver()) score = evaluateChessPosition(afterBot);
+      else {
+        score = -Infinity;
+        for (const reply of afterBot.moves({ verbose:true })) {
+          const afterReply = new Chess(afterBot.fen());
+          afterReply.move({ from:reply.from, to:reply.to, promotion:reply.promotion || "q" });
+          score = Math.max(score, evaluateChessPosition(afterReply));
+        }
+      }
+      if (score < bestScore) { bestScore = score; bestMoves = [candidate]; }
+      else if (score === bestScore) bestMoves.push(candidate);
+    }
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)] || moves[0];
+  }
   async function botMove() {
-    if(chess.isGameOver())return;
-    const moves=chess.moves(); if(!moves.length)return;
-    const move=chess.move(moves[Math.floor(Math.random()*moves.length)]);
+    if(chess.isGameOver() || chess.turn() !== "b") return;
+    const choice = chooseBotChessMove(chess);
+    if (!choice) return;
+    chess.move({ from:choice.from, to:choice.to, promotion:choice.promotion || "q" });
     draw();
   }
   draw();
@@ -158,7 +194,35 @@ function renderTic({room,state,seat,players,local}) {
   async function move(i){
     if(over||busy||board[i]||turn!==seat)return;
     const next=[...board];next[i]=myMark;
-    if(local){board=next;turn=1-turn;draw();if(!winner(board)&&turn===1){const choices=board.map((v,j)=>v?null:j).filter(v=>v!==null);if(choices.length){board[choices[Math.floor(Math.random()*choices.length)]]="O";turn=0;draw();}}}
+    if(local){
+      board=next;turn=1-turn;draw();
+      if(!winner(board)&&turn===1){
+        const scoreBoard = (cells, depth, botTurn) => {
+          const result = winner(cells);
+          if (result === "O") return 10 - depth;
+          if (result === "X") return depth - 10;
+          if (result === "draw") return 0;
+          let best = botTurn ? -Infinity : Infinity;
+          for (let j=0;j<9;j++) if (!cells[j]) {
+            cells[j] = botTurn ? "O" : "X";
+            const score = scoreBoard(cells, depth+1, !botTurn);
+            cells[j] = null;
+            best = botTurn ? Math.max(best,score) : Math.min(best,score);
+          }
+          return best;
+        };
+        let bestScore=-Infinity,bestMoves=[];
+        for(let j=0;j<9;j++) if(!board[j]){
+          board[j]="O";
+          const score=scoreBoard(board,0,false);
+          board[j]=null;
+          if(score>bestScore){bestScore=score;bestMoves=[j];}
+          else if(score===bestScore)bestMoves.push(j);
+        }
+        if(bestMoves.length) board[bestMoves[Math.floor(Math.random()*bestMoves.length)]]="O";
+        turn=0;draw();
+      }
+    }
     else {busy=true;try{const {data,error}=await supabase.rpc("submit_game_action",{p_room_id:room.id,p_action:{type:"tic_move",index:i}});if(error)throw error;board=data.state.board;turn=data.state.turn;draw();}catch(e){toast(e.message,"error");}finally{busy=false;}}
   }
   function draw(){const el=document.getElementById("ticBoard");if(!el)return;el.innerHTML="";board.forEach((v,i)=>{const b=document.createElement("button");b.className="tic-cell";b.textContent=v||"";b.disabled=!!v||over;b.onclick=()=>move(i);el.append(b);});const w=winner(board);over=!!w;document.getElementById("ticStatus").textContent=w?(w==="draw"?"Draw.":`${w} wins the match!`):`Turn: ${turn===0?"✕":"○"}${turn===seat?" · Your move.":" · Waiting."}`;}
@@ -176,7 +240,25 @@ function renderWar({room,state,seat,players,local,cardAppearance=null}) {
   function showCards(a,b,result){const card=n=>{const rank=["2","3","4","5","6","7","8","9","10","J","Q","K","A"][n%13];return rank;};const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");aEl.textContent=card(a);bEl.textContent=card(b);aEl.className="playing-card "+(Math.floor(a/13)%2?"red":"");bEl.className="playing-card "+(Math.floor(b/13)%2?"red":"");if(cardAppearance?.image_url){for(const el of [aEl,bEl]){el.style.backgroundImage=`linear-gradient(#17151d88,#17151d88),url("${cardAppearance.image_url}")`;el.classList.add("custom-card-art");}}document.getElementById("warResult").textContent=result;document.getElementById("warScore").textContent=`Your card : ${card(a)} · Opponent : ${card(b)}`;}
   document.getElementById("playWar").onclick=async()=>{
     if(busy)return;
-    if(local){if(!myDeck.length||!otherDeck.length){toast("The match is over.");return;}const a=myDeck.shift(),b=otherDeck.shift();if(a>b){myDeck.push(a,b);}else if(b>a){otherDeck.push(b,a);}showCards(a,b,a===b?"Tie!":a>b?"You win the round!":"The bot wins the round.");round++;return;}
+    if(local){
+      if(!myDeck.length||!otherDeck.length){
+        document.getElementById("warResult").textContent=myDeck.length?"You win the match!":"The bot wins the match.";
+        document.getElementById("playWar").disabled=true;
+        return;
+      }
+      const a=myDeck.shift(),b=otherDeck.shift();
+      const rankA=a%13,rankB=b%13;
+      let result;
+      if(rankA>rankB){myDeck.push(a,b);result="You win the round!";}
+      else if(rankB>rankA){otherDeck.push(b,a);result="The bot wins the round.";}
+      else {myDeck.push(a);otherDeck.push(b);result="Tie — both cards return to the bottom of their decks.";}
+      showCards(a,b,result);round++;
+      if(!myDeck.length||!otherDeck.length){
+        document.getElementById("warResult").textContent=myDeck.length?"You win the match!":"The bot wins the match.";
+        document.getElementById("playWar").disabled=true;
+      }
+      return;
+    }
     busy=true;try{const {data,error}=await supabase.rpc("submit_game_action",{p_room_id:room.id,p_action:{type:"war_draw"}});if(error)throw error;state=data;round=data.state.round;last=data.state.last;if(last)showCards(last[seat],last[1-seat],last[seat]>last[1-seat]?"You win the round!":last[seat]<last[1-seat]?"Your opponent wins the round.":"Tie!");}catch(e){toast(e.message,"error");}finally{busy=false;}
   };
   if(!local)activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},p=>{state=p.new;round=state.state.round;last=state.state.last;if(last)showCards(last[seat],last[1-seat],"Round updated");}).subscribe();
