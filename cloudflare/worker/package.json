@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "check": "node --check src/index.js && node --check src/chess-rules.js",
+    "test": "node --test"
   },
   "dependencies": {
     "chess.js": "1.4.0"
