@@ -8,3 +8,6 @@ export const isConfigured = !SUPABASE_URL.includes("YOUR_PROJECT_ID") &&
 
 // Leave empty until the Cloudflare Worker has been deployed and load-tested.
 export const CLOUDFLARE_API_URL = "";
+
+// Leave empty until the Oracle VM game server is deployed behind trusted HTTPS.
+export const GAME_SERVER_URL = "";
