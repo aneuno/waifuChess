@@ -970,7 +970,7 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
 @media(max-width:520px){
  .game-modal .game-top{margin-bottom:13px}
  .game-modal .game-top h2{font-size:18px}
- .game-modal .board{width:min(100%,calc(100vw - 28px),calc(100dvh - 390px));}
+ .game-modal .board{width:min(100%,calc(100vw - 28px));}
  .chess-players{padding:12px}
  .chess-history{padding:13px;min-height:150px;max-height:210px}
  .game-modal .tic-board{width:min(48vh,100%)}
