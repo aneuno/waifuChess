@@ -22,9 +22,24 @@ async function signInWithProvider(provider) {
 
 export async function getUser() {
   if (!supabase) return null;
+
   const { data, error } = await supabase.auth.getUser();
-  if (error && error.name !== "AuthSessionMissingError") throw error;
-  return data.user;
+  if (!error) return data.user;
+
+  if (error.name === "AuthSessionMissingError") return null;
+
+  // A deleted Supabase user can leave an old JWT in this browser.
+  // Clear only this browser's session so it cannot block the app startup.
+  const staleDeletedUser =
+    error.status === 403 &&
+    /user from sub claim in jwt does not exist/i.test(error.message || "");
+
+  if (staleDeletedUser) {
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    return null;
+  }
+
+  throw error;
 }
 
 export async function initAuth() {
