@@ -50,7 +50,7 @@ const VIEW_SECTIONS = {
 };
 
 function showView(view) {
-  if (!Object.hasOwn(VIEW_SECTIONS, view)) return;
+  if (!Object.prototype.hasOwnProperty.call(VIEW_SECTIONS, view)) return;
 
   // Every top-level page is controlled in one place to prevent sections
   // from accidentally remaining visible on the wrong page.
@@ -72,7 +72,7 @@ function showView(view) {
   if (view === "lobby") refreshRooms();
   if (view === "cosmetics") openCosmeticsPage();
   if (view === "collection") openCollectionPage();
-  window.scrollTo({ top: 0, behavior: "instant" });
+  window.scrollTo(0, 0);
 }
 
 async function refreshRooms() {
