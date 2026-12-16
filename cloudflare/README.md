@@ -11,11 +11,13 @@ This backend is deliberately isolated from the live GitHub Pages app. It is not 
 - **Cloudflare D1** stores the lightweight room directory and player seats. It does not store every chess move.
 - **War and Tic-Tac-Toe remain on the existing Supabase path** during this first migration phase. They can be moved after chess is stable.
 
-The key optimization is that chess moves are processed in the room's Durable Object and persisted to its SQLite storage, not written to D1 or Supabase on every move. This removes the per-move Postgres writes and Supabase Realtime broadcasts. D1 is only used for room creation, joining, leaving and lobby listing.
+The key optimization is that chess moves are processed in the room's Durable Object and persisted to its SQLite storage, not written to D1 or Supabase on every move. This removes per-move Postgres writes and Supabase Realtime broadcasts. D1 is used only for room creation, joining, leaving and lobby listing.
+
+**Important free-tier capacity warning:** this first version still writes the current FEN to Durable Object SQLite after every accepted move. Cloudflare Free currently includes 100,000 SQLite rows written per day for Durable Objects. A workload of 1,000 players × 20 games/day is about 10,000 actual two-player games/day; at 40–80 plies per game that is roughly 400,000–800,000 state writes/day. Therefore this first version is not expected to support that workload on the Cloudflare Free tier. It is a safe staged migration for testing and smaller traffic, not a claim that the 1,000-player scenario is free. The next scale step would be either Workers Paid (then measure actual cost) or a persistent VM game server such as Oracle Always Free, subject to its availability and idle-reclamation rules.
 
 ## Why this is not live yet
 
-The Cloudflare account is not connected to the available tools in this workspace. The repository changes can be prepared here, but creating the D1 database, setting Worker secrets and deploying require Cloudflare account authorization.
+The Cloudflare account is not connected to the available tools in this workspace. The repository changes can be prepared here, but creating the D1 database, setting Worker secrets and deploying require Cloudflare account authorization. The Worker has not yet been deployed or load-tested.
 
 ## Setup after Cloudflare access
 
@@ -47,6 +49,6 @@ This is a cost-optimized starting architecture, not a guarantee that 1,000 users
 ## Safety / rollback
 
 - Existing Supabase tables, users, rooms and Edge Functions are untouched.
-- The current frontend continues using Supabase until a separately reviewed client integration is committed.
+- The frontend integration is present on this branch behind the empty `CLOUDFLARE_API_URL` feature flag; the live site remains on Supabase until that value is configured and the branch is reviewed/merged.
 - Do not delete Supabase or its data during the migration.
 - Keep this backend behind a feature flag until authentication, room lifecycle, reconnection, simultaneous moves, checkmate/draw and load tests pass.
