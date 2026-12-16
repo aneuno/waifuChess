@@ -58,6 +58,15 @@ npm install
 npx wrangler login
 ```
 
+Before deployment, run the local checks from `cloudflare\worker`:
+
+```powershell
+npm run check
+npm test
+```
+
+The GitHub Actions workflow `.github/workflows/cloudflare-worker-check.yml` runs the same syntax and chess-rule tests on pushes and pull requests.
+
 A browser window opens. Sign in to the Cloudflare account and authorize Wrangler.
 
 ### Add the Worker secrets
