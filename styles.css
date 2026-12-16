@@ -654,3 +654,15 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
   .playing-card{width:clamp(104px,34vw,132px)}
   .card-center{inset:22px 14px}
 }
+
+
+/* Animations are deliberately scoped to active game boards and War cards only. */
+#chessBoard .piece-symbol,
+#chessBoard .piece-skin-art { will-change: transform; }
+.war-table .playing-card { backface-visibility: hidden; transform-style: preserve-3d; }
+.war-table .playing-card.card-deal { will-change: transform, opacity; }
+@media (prefers-reduced-motion: reduce) {
+  #chessBoard .piece-symbol,
+  #chessBoard .piece-skin-art,
+  .war-table .playing-card { animation: none !important; transition: none !important; }
+}
