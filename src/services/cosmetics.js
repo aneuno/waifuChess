@@ -87,6 +87,16 @@ export async function equipCosmetic(type, id, pieceType = "q") {
 }
 
 
+export async function unequipChessSkin() {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data, error } = await supabase.functions.invoke("cosmetics", {
+    body:{action:"unequip_skin"}
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
 export async function getRoomChessSkins(roomId) {
   if (!supabase || !roomId) return {};
   const { data, error } = await supabase.functions.invoke("cosmetics", {
