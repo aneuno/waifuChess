@@ -2,7 +2,7 @@ import { supabase } from "./supabase.js";
 import { initAuth, getUser, openAuthModal, signOut } from "./services/auth.js";
 import { listRooms, createRoom, joinRoom, subscribeRooms } from "./services/rooms.js";
 import { launchGame } from "./games/launcher.js";
-import { openSummons, openInventory } from "./gacha-ui.js";
+import { openCollection } from "./cosmetics-ui.js";
 
 const $ = (id) => document.getElementById(id);
 let currentFilter = "all";
@@ -97,10 +97,9 @@ function bindUI() {
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
   $("heroPlay").onclick = () => $("gamesSection").scrollIntoView({ behavior:"smooth" });
   $("heroSummon").onclick = () => $("collectionHub").scrollIntoView({ behavior:"smooth" });
-  $("openWaifuSummon").onclick = () => openSummons("waifu");
-  $("openSkinSummon").onclick = () => openSummons("skin");
-  $("openCardSummon").onclick = () => openSummons("card");
-  $("openInventory").onclick = openInventory;
+  $("openChessSkins").onclick = () => openCollection("chess");
+  $("openCardAppearances").onclick = () => openCollection("cards");
+  $("openCollection").onclick = () => openCollection("all");
   $("heroRooms")?.addEventListener("click", () => showView("lobby"));
   $("viewAllRooms").onclick = () => showView("lobby");
   $("createRoom").onclick = handleCreateRoom;
