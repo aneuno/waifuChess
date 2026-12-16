@@ -44,7 +44,8 @@ Cloudflare account authentication and deployment are user-authorized steps. The 
 
 ## WebSocket protocol
 
-Connect to `wss://<worker-host>/ws/chess/<room-uuid>` with the current Supabase access token in the `Authorization: Bearer <token>` header.
+1. Request a one-time ticket with `POST https://<worker-host>/ticket/<room-uuid>` and the current Supabase access token in the `Authorization: Bearer <token>` header.
+2. Connect to `wss://<worker-host>/ws/chess/<room-uuid>?ticket=<one-time-ticket>`. The ticket expires after 60 seconds and is consumed on connection. The access token is never placed in the WebSocket URL.
 
 Send:
 
