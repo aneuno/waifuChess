@@ -80,9 +80,11 @@ async function leaveActiveRoom(roomId = activeRoomId, notifyServer = true) {
   }
 }
 
-function startRoomPresence(roomId) {
+function startRoomPresence(roomId, useSupabaseHeartbeat = true) {
   if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer = null;
   activeRoomId = roomId;
+  if (!useSupabaseHeartbeat) return;
 
   const heartbeat = async () => {
     if (activeRoomId !== roomId || !supabase) return;
@@ -114,7 +116,7 @@ export async function launchGame(room) {
     const seat = players.find(p => p.user_id === user.id)?.seat ?? 0;
     const { data:state, error:sErr } = await supabase.from("game_states").select("*").eq("room_id", room.id).single();
     if (sErr) throw sErr;
-    startRoomPresence(room.id);
+    startRoomPresence(room.id, room.game_type !== "chess");
     let chessSkinsBySeat = {};
     if (room.game_type === "chess") {
       try { chessSkinsBySeat = await getRoomChessSkins(room.id); }
