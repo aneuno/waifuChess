@@ -36,11 +36,7 @@
   <main>
     <section class="hero" id="homeView">
       <div class="hero-copy">
-        <div class="eyebrow"><span class="pulse"></span> COLLECT YOUR FAVORITES. OWN THE BOARD.</div>
-        <h1>Your waifus.<br><span>Your chessboard.</span></h1>
-        <p>Build your character collection, unlock exclusive skins and illustrated cards, then bring your favorites to the chessboard. Play online with friends or practice whenever you want.</p>
         <div class="hero-actions"><button class="btn btn-primary btn-large" id="heroPlay">Play chess <span>↗</span></button><button class="btn btn-outline btn-large" id="heroSummon">Explore summons</button></div>
-        <div class="hero-meta"><div><strong>COLLECT</strong><small>Waifus, skins and cards</small></div><div><strong>CHALLENGE</strong><small>Online multiplayer</small></div><div><strong>FREE TO PLAY</strong><small>Start your collection</small></div></div>
       </div>
       <div class="hero-art">
         <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
@@ -50,7 +46,7 @@
       </div>
     </section>
     <section class="section games-section" id="gamesSection">
-      <div class="section-heading"><div><div class="eyebrow">THE MAIN EVENT</div><h2>Chess arena</h2><p>Your collection is optional. The chessboard is always ready.</p></div><span class="section-count">01 — PLAY</span></div>
+      <div class="section-heading"><div><h2>Chess arena</h2></div></div>
       <div class="game-grid">
         <article class="game-card featured"><div class="game-visual chess-visual"><div class="chess-glyph">♞</div><span class="visual-tag">STRATEGY</span></div><div class="game-info"><div><h3>Chess</h3><p>Challenge a friend online or sharpen your skills against a local bot.</p></div><span class="game-status">AVAILABLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="chess">Play chess <span>→</span></button></div></article>
         <article class="game-card"><div class="game-visual cards-visual"><div class="cards-stack"><span>♠</span><span>♥</span><span>♦</span></div><span class="visual-tag">CARD GAME</span></div><div class="game-info"><div><h3>War</h3><p>A quick and simple card game to play with another player.</p></div><span class="game-status">AVAILABLE</span></div><div class="game-actions"><button class="btn btn-primary game-start" data-game="war">Play War <span>→</span></button></div></article>
@@ -58,13 +54,13 @@
       </div>
     </section>
     <section class="section collection-hub" id="collectionHub">
-      <div class="section-heading"><div><div class="eyebrow">BUILD YOUR COLLECTION</div><h2>Summons & collection</h2><p>Three banners. Three ways to collect. All rewards are saved to your account.</p></div></div>
+      <div class="section-heading"><div><h2>Summons & collection</h2></div></div>
       <div class="collection-actions"><button class="collection-tile" id="openWaifuSummon"><span>✦</span><strong>Waifu Summon</strong><small>Recruit characters</small></button><button class="collection-tile" id="openSkinSummon"><span>❖</span><strong>Skin Summon</strong><small>Unlock new outfits</small></button><button class="collection-tile" id="openCardSummon"><span>▧</span><strong>Card Summon</strong><small>Collect character cards</small></button><button class="collection-tile" id="openInventory"><span>▤</span><strong>My Collection</strong><small>View your inventory</small></button></div>
     </section>
-    <section class="section lobby-preview" id="lobbyPreview"><div class="section-heading"><div><div class="eyebrow">PLAY TOGETHER</div><h2>Open rooms</h2><p>Find an opponent and start a match.</p></div><button class="btn btn-outline" id="viewAllRooms">View all rooms →</button></div><div id="homeRooms" class="room-list"><div class="empty-state">Sign in to discover available rooms.</div></div></section>
-    <section class="section lobby-view hidden" id="lobbyView"><div class="section-heading"><div><div class="eyebrow">MULTIPLAYER</div><h2>Game rooms</h2><p>Create a table or join an existing match.</p></div><button class="btn btn-primary" id="createRoom">＋ Create room</button></div><div class="lobby-toolbar"><div class="filter-tabs"><button class="filter-tab active" data-filter="all">All</button><button class="filter-tab" data-filter="chess">Chess</button><button class="filter-tab" data-filter="war">War</button><button class="filter-tab" data-filter="tictactoe">Tic-Tac-Toe</button></div><button class="btn btn-ghost btn-small" id="refreshRooms">↻ Refresh</button></div><div id="roomsList" class="room-list"><div class="empty-state">Loading rooms…</div></div></section>
+    <section class="section lobby-preview" id="lobbyPreview"><div class="section-heading"><div><h2>Open rooms</h2></div><button class="btn btn-outline" id="viewAllRooms">View all rooms →</button></div><div id="homeRooms" class="room-list"><div class="empty-state">Sign in to discover available rooms.</div></div></section>
+    <section class="section lobby-view hidden" id="lobbyView"><div class="section-heading"><div><h2>Game rooms</h2></div><button class="btn btn-primary" id="createRoom">＋ Create room</button></div><div class="lobby-toolbar"><div class="filter-tabs"><button class="filter-tab active" data-filter="all">All</button><button class="filter-tab" data-filter="chess">Chess</button><button class="filter-tab" data-filter="war">War</button><button class="filter-tab" data-filter="tictactoe">Tic-Tac-Toe</button></div><button class="btn btn-ghost btn-small" id="refreshRooms">↻ Refresh</button></div><div id="roomsList" class="room-list"><div class="empty-state">Loading rooms…</div></div></section>
   </main>
-  <footer><a class="brand footer-brand" href="#"><span class="brand-mark">W</span><span>WAIFU<span class="brand-light">CHESS</span></span></a><span>Collect. Customize. Checkmate. © <span id="year"></span> WaifuChess</span><span class="footer-note">An independent community project.</span></footer>
+  <footer><a class="brand footer-brand" href="#"><span class="brand-mark">W</span><span>WAIFU<span class="brand-light">CHESS</span></span></a><span>© <span id="year"></span> WaifuChess</span><span class="footer-note">An independent community project.</span></footer>
   <div class="modal-backdrop hidden" id="modalBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button class="modal-close" id="modalClose" aria-label="Close">×</button><div id="modalContent"></div></section></div>
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
   <script type="module" src="./src/main.js"></script>
