@@ -819,3 +819,7 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
  .profile-avatar-large{--avatar-size:82px;flex-basis:82px}
  .war-player-strip{gap:10px;flex-wrap:wrap}
 }
+
+.room-host-profile{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;padding:2px 5px 2px 2px;border:1px solid transparent;background:transparent;color:#d4c2ff;font:inherit;cursor:pointer}
+.room-host-profile:hover{border-color:#a78bfa66;color:#fff}
+.room-host-profile .user-avatar{vertical-align:middle}
