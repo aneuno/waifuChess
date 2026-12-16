@@ -202,6 +202,8 @@ export class ChessRoom extends DurableObject {
       return json({ error: "Unable to initialize the current game" }, 409);
     }
 
+    if (game.isGameOver) return json({ error: "This chess match has finished" }, 409);
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -308,6 +310,10 @@ export class ChessRoom extends DurableObject {
         const game = this.getLiveGame() || await this.ctx.storage.get("game");
         if (!game) {
           socket.send(JSON.stringify({ type: "error", error: "Game state unavailable" }));
+          return;
+        }
+        if (game.isGameOver) {
+          socket.send(JSON.stringify({ type: "error", error: "This chess match has finished" }));
           return;
         }
         if (!Number.isInteger(message.version) || Number(message.version) !== Number(game.version)) {
