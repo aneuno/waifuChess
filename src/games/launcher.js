@@ -233,7 +233,8 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
       pendingCloudMove = move;
       try {
         realtimeSocket.send(JSON.stringify({
-          type:"move", from:move.from, to:move.to, promotion:move.promotion || null
+          type:"move", from:move.from, to:move.to, promotion:move.promotion || null,
+          expected_version: stateVersion
         }));
       } catch (error) {
         busy=false;
