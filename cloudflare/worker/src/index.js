@@ -42,25 +42,6 @@ async function verifyTicket(ticket, secret) {
   }
 }
 
-async function authenticate(request, env) {
-  const authorization = request.headers.get("authorization") || "";
-  if (!authorization.startsWith("Bearer ")) return null;
-  const response = await fetch(env.SUPABASE_URL + "/auth/v1/user", {
-    headers: { apikey: env.SUPABASE_ANON_KEY, authorization }
-  });
-  if (!response.ok) return null;
-  const user = await response.json();
-  return user?.id ? { id: user.id, authorization } : null;
-}
-
-function supabaseHeaders(env, authorization) {
-  return {
-    apikey: env.SUPABASE_ANON_KEY,
-    authorization,
-    "content-type": "application/json"
-  };
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -89,53 +70,37 @@ export default {
         return json({ error: "Worker secrets are not configured" }, 503, cors);
       }
 
-      const user = await authenticate(request, env);
-      if (!user) return json({ error: "Authentication required" }, 401, cors);
-      const roomId = ticketMatch[1].toLowerCase();
-      const headers = supabaseHeaders(env, user.authorization);
-
-      const roomResponse = await fetch(
-        env.SUPABASE_URL + "/rest/v1/rooms?select=id,game_type,status&id=eq." + encodeURIComponent(roomId) + "&limit=1",
-        { headers }
-      );
-      if (!roomResponse.ok) return json({ error: "Unable to verify game room" }, 502, cors);
-      const rooms = await roomResponse.json();
-      if (!Array.isArray(rooms) || rooms[0]?.game_type !== "chess" ||
-          !["waiting", "playing"].includes(rooms[0]?.status)) {
-        return json({ error: "Chess room is not available" }, 409, cors);
+      const authorization = request.headers.get("authorization") || "";
+      if (!authorization.startsWith("Bearer ")) {
+        return json({ error: "Authentication required" }, 401, cors);
       }
 
-      const membershipResponse = await fetch(
-        env.SUPABASE_URL + "/rest/v1/room_players?select=user_id,seat&room_id=eq." +
-          encodeURIComponent(roomId) + "&order=seat",
-        { headers }
+      const roomId = ticketMatch[1].toLowerCase();
+      const contextResponse = await fetch(
+        env.SUPABASE_URL + "/rest/v1/rpc/get_chess_connection_context",
+        {
+          method: "POST",
+          headers: {
+            apikey: env.SUPABASE_ANON_KEY,
+            authorization,
+            "content-type": "application/json"
+          },
+          body: JSON.stringify({ p_room_id: roomId })
+        }
       );
-      if (!membershipResponse.ok) return json({ error: "Unable to verify room membership" }, 502, cors);
-      const memberships = await membershipResponse.json();
-      const membership = Array.isArray(memberships)
-        ? memberships.find(row => row.user_id === user.id)
-        : null;
-      const validSeats = Array.isArray(memberships) &&
-        memberships.length === 2 &&
-        new Set(memberships.map(row => Number(row.seat))).size === 2 &&
-        new Set(memberships.map(row => row.user_id)).size === 2;
-      if (!membership || ![0, 1].includes(Number(membership.seat)) ||
-          memberships.length < 1 || memberships.length > 2 ||
-          (memberships.length === 2 && !validSeats) ||
-          (rooms[0].status === "playing" && memberships.length !== 2)) {
+      if (contextResponse.status === 401) return json({ error: "Authentication required" }, 401, cors);
+      if (!contextResponse.ok) return json({ error: "Unable to authorize this chess room" }, 502, cors);
+      const contexts = await contextResponse.json();
+      const context = Array.isArray(contexts) ? contexts[0] : null;
+      if (!context || context.room_id !== roomId || context.game_type !== "chess" ||
+          !["waiting", "playing"].includes(context.room_status) ||
+          ![0, 1].includes(Number(context.seat)) ||
+          ![1, 2].includes(Number(context.player_count)) ||
+          (context.room_status === "playing" && Number(context.player_count) !== 2)) {
         return json({ error: "You are not an active player in this room" }, 403, cors);
       }
 
-      const stateResponse = await fetch(
-        env.SUPABASE_URL + "/rest/v1/game_states?select=state,version,updated_at&room_id=eq." +
-          encodeURIComponent(roomId) + "&limit=1",
-        { headers }
-      );
-      if (!stateResponse.ok) return json({ error: "Unable to load the current game" }, 502, cors);
-      const states = await stateResponse.json();
-      if (!Array.isArray(states) || !states[0]) return json({ error: "Game state not found" }, 404, cors);
-
-      const rawFen = states[0].state?.fen;
+      const rawFen = context.fen;
       let fen;
       try {
         fen = new Chess(rawFen && rawFen !== "start" ? rawFen : undefined).fen();
@@ -144,12 +109,12 @@ export default {
       }
 
       const ticket = await signTicket({
-        sub: user.id,
+        sub: context.user_id,
         room: roomId,
-        seat: Number(membership.seat),
+        seat: Number(context.seat),
         fen,
-        version: Number(states[0].version || 0),
-        updatedAt: states[0].updated_at || null,
+        version: Number(context.version || 0),
+        updatedAt: context.updated_at || null,
         exp: Math.floor(Date.now() / 1000) + 30
       }, env.TICKET_SECRET);
 
@@ -353,44 +318,31 @@ export class ChessRoom extends DurableObject {
   }
 
   async persistGame(game) {
-    if (!this.env.SUPABASE_SERVICE_ROLE_KEY || !this.env.SUPABASE_ANON_KEY) {
-      throw new Error("Supabase persistence secrets are missing");
+    if (!this.env.SUPABASE_SERVICE_ROLE_KEY) {
+      throw new Error("Supabase persistence secret is missing");
     }
 
     const updatedAt = new Date().toISOString();
     const serviceKey = this.env.SUPABASE_SERVICE_ROLE_KEY;
-    const headers = {
-      apikey: serviceKey,
-      authorization: "Bearer " + serviceKey,
-      "content-type": "application/json",
-      prefer: "return=minimal"
-    };
-
-    const stateResponse = await fetch(
-      this.env.SUPABASE_URL + "/rest/v1/game_states?room_id=eq." + encodeURIComponent(game.roomId),
+    const response = await fetch(
+      this.env.SUPABASE_URL + "/rest/v1/rpc/persist_chess_checkpoint",
       {
-        method: "PATCH",
-        headers,
+        method: "POST",
+        headers: {
+          apikey: serviceKey,
+          authorization: "Bearer " + serviceKey,
+          "content-type": "application/json"
+        },
         body: JSON.stringify({
-          state: { fen: game.fen, last_move: game.lastMove || null },
-          version: Number(game.version),
-          updated_at: updatedAt
+          p_room_id: game.roomId,
+          p_fen: game.fen,
+          p_version: Number(game.version),
+          p_last_move: game.lastMove || null,
+          p_is_game_over: !!game.isGameOver
         })
       }
     );
-    if (!stateResponse.ok) throw new Error("Supabase game checkpoint failed: " + stateResponse.status);
-
-    if (game.isGameOver) {
-      const roomResponse = await fetch(
-        this.env.SUPABASE_URL + "/rest/v1/rooms?id=eq." + encodeURIComponent(game.roomId),
-        {
-          method: "PATCH",
-          headers,
-          body: JSON.stringify({ status: "finished" })
-        }
-      );
-      if (!roomResponse.ok) throw new Error("Supabase match completion failed: " + roomResponse.status);
-    }
+    if (!response.ok) throw new Error("Supabase chess checkpoint failed: " + response.status);
     return { ...game, dbUpdatedAt: updatedAt };
   }
 
