@@ -228,6 +228,15 @@ export class ChessRoom extends DurableObject {
 
     if (game.isGameOver) return json({ error: "This chess match has finished" }, 409);
 
+    try {
+      if (await this.ctx.storage.getAlarm() === null) {
+        await this.ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000);
+      }
+    } catch (error) {
+      console.error("Unable to schedule room presence alarm:", error);
+      return json({ error: "Room presence could not be initialized. Please reconnect." }, 503);
+    }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -262,14 +271,6 @@ export class ChessRoom extends DurableObject {
       game,
       leaving: false
     });
-
-    try {
-      if (await this.ctx.storage.getAlarm() === null) {
-        await this.ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000);
-      }
-    } catch (error) {
-      console.error("Unable to schedule room presence alarm:", error);
-    }
 
     server.send(JSON.stringify({
       type: "state",
