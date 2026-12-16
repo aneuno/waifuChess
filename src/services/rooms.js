@@ -2,7 +2,7 @@ import { supabase } from "../supabase.js";
 import { getUser } from "./auth.js";
 
 export async function listRooms(filter = "all") {
-  let q = supabase.from("rooms").select("id,name,game_type,is_private,status,max_players,host_id,created_at,profiles:host_id(username),room_players(count)")
+  let q = supabase.from("rooms").select("id,name,game_type,is_private,status,max_players,host_id,created_at,profiles:host_id(username,avatar_url,provider_avatar_url),room_players(count)")
     .eq("status", "waiting").eq("is_private", false).order("created_at", { ascending:false }).limit(30);
   if (filter !== "all") q = q.eq("game_type", filter);
   const { data, error } = await q;
