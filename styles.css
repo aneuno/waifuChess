@@ -325,3 +325,5 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
 .collection-status{font-size:11px;color:#cbb6f1;margin:0 0 10px}
 @media(max-width:900px){.gacha-banner-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.gacha-banner{grid-template-columns:100px 1fr}.gacha-banner-info{padding:11px}.gacha-banner-info h3{font-size:16px}.gacha-banner-art>span{font-size:54px}.gacha-banner-bottom{align-items:flex-start;flex-direction:column}}
+
+.skin-piece-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;color:var(--muted);font-size:10px}.skin-piece-choice select{min-width:0;max-width:62%;padding:6px 8px;background:#19181e;border:1px solid #4a4652;border-radius:2px;color:#eee;font-size:11px}.owned-cosmetic [data-equip]{margin-top:8px}
