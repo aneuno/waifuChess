@@ -34,7 +34,8 @@ async function verifyTicket(ticket, secret) {
     const valid = await crypto.subtle.verify("HMAC", key, fromBase64Url(signature), new TextEncoder().encode(encoded));
     if (!valid) return null;
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(encoded)));
-    if (!payload.sub || !payload.room || !Number.isInteger(payload.seat) || !Number.isFinite(payload.exp) || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (!payload.sub || !payload.room || !Number.isInteger(payload.seat) || ![0, 1].includes(payload.seat) ||
+        !Number.isFinite(payload.exp) || payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
   } catch {
     return null;
@@ -114,8 +115,13 @@ export default {
       const membership = Array.isArray(memberships)
         ? memberships.find(row => row.user_id === user.id)
         : null;
+      const validSeats = Array.isArray(memberships) &&
+        memberships.length === 2 &&
+        new Set(memberships.map(row => Number(row.seat))).size === 2 &&
+        new Set(memberships.map(row => row.user_id)).size === 2;
       if (!membership || ![0, 1].includes(Number(membership.seat)) ||
           memberships.length < 1 || memberships.length > 2 ||
+          (memberships.length === 2 && !validSeats) ||
           (rooms[0].status === "playing" && memberships.length !== 2)) {
         return json({ error: "You are not an active player in this room" }, 403, cors);
       }
@@ -141,7 +147,6 @@ export default {
         sub: user.id,
         room: roomId,
         seat: Number(membership.seat),
-        playerCount: memberships.length,
         fen,
         version: Number(states[0].version || 0),
         updatedAt: states[0].updated_at || null,
@@ -226,7 +231,7 @@ export class ChessRoom extends DurableObject {
     const url = new URL(request.url);
     const roomId = url.pathname.split("/").pop()?.toLowerCase();
     const session = await verifyTicket(url.searchParams.get("ticket") || "", this.env.TICKET_SECRET);
-    if (!session || session.room !== roomId || ![1, 2].includes(Number(session.playerCount))) {
+    if (!session || session.room !== roomId) {
       return json({ error: "Connection ticket is invalid or expired" }, 401);
     }
 
@@ -262,17 +267,27 @@ export class ChessRoom extends DurableObject {
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
 
-    const existingPeers = this.ctx.getWebSockets().filter(peer => peer !== server);
-    let playerCount = Number(session.playerCount);
-    for (const peer of existingPeers) {
+    const connectedPeers = this.ctx.getWebSockets()
+      .filter(peer => peer !== server && peer.readyState === WebSocket.OPEN);
+    const existingPeers = [];
+    for (const peer of connectedPeers) {
       let prior = {};
       try { prior = peer.deserializeAttachment() || {}; } catch {}
-      playerCount = Math.max(playerCount, Number(prior.playerCount || 1));
+      if (prior.userId === session.sub) {
+        peer.serializeAttachment({ ...prior, leaving: true });
+        try { peer.close(4002, "Replaced by a newer connection"); } catch {}
+      } else {
+        existingPeers.push({ peer, attachment: prior });
+      }
     }
-    for (const peer of existingPeers) {
-      let prior = {};
-      try { prior = peer.deserializeAttachment() || {}; } catch {}
-      peer.serializeAttachment({ ...prior, playerCount });
+
+    if (existingPeers.some(({ attachment }) => Number(attachment.seat) === Number(session.seat))) {
+      return json({ error: "This chess seat is already connected by another player" }, 409);
+    }
+
+    const playerCount = new Set([...existingPeers.map(({ attachment }) => attachment.userId), session.sub]).size;
+    for (const { peer, attachment } of existingPeers) {
+      peer.serializeAttachment({ ...attachment, playerCount });
     }
     server.serializeAttachment({
       userId: session.sub,
@@ -298,7 +313,7 @@ export class ChessRoom extends DurableObject {
     }));
 
     if (playerCount >= 2) {
-      for (const peer of [...existingPeers, server]) {
+      for (const peer of [...existingPeers.map(entry => entry.peer), server]) {
         if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({ type: "ready" }));
       }
     }
