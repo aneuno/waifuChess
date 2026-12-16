@@ -1,16 +1,16 @@
 import { supabase } from "../supabase.js";
 import { getUser } from "./auth.js";
 import {
-  cloudflareEnabled, listCloudflareRooms, createCloudflareRoom,
-  joinCloudflareRoom, leaveCloudflareRoom
-} from "./cloudflare.js";
+  gameServerEnabled, listGameServerRooms, createGameServerRoom,
+  joinGameServerRoom, leaveGameServerRoom
+} from "./game-server.js";
 
 export async function listRooms(filter = "all") {
-  const useCloudflare = cloudflareEnabled && (filter === "all" || filter === "chess");
-  const useSupabase = Boolean(supabase) && (!cloudflareEnabled || filter !== "chess");
+  const useCloudflare = gameServerEnabled && (filter === "all" || filter === "chess");
+  const useSupabase = Boolean(supabase) && (!gameServerEnabled || filter !== "chess");
 
   const [cloudRooms, legacyRooms] = await Promise.all([
-    useCloudflare ? listCloudflareRooms(filter) : Promise.resolve([]),
+    useCloudflare ? listGameServerRooms(filter) : Promise.resolve([]),
     (async () => {
       if (!useSupabase) return [];
       let q = supabase.from("rooms")
@@ -19,7 +19,7 @@ export async function listRooms(filter = "all") {
         .eq("is_private", false)
         .order("created_at", { ascending: false })
         .limit(30);
-      if (cloudflareEnabled && filter === "all") q = q.neq("game_type", "chess");
+      if (gameServerEnabled && filter === "all") q = q.neq("game_type", "chess");
       else if (filter !== "all") q = q.eq("game_type", filter);
       const { data, error } = await q;
       if (error) throw error;
@@ -40,8 +40,8 @@ export async function listRooms(filter = "all") {
 export async function createRoom({ name, game_type, is_private }) {
   const user = await getUser();
   if (!user) throw new Error("Sign in to create a room.");
-  if (cloudflareEnabled && game_type === "chess") {
-    return createCloudflareRoom({ name, game_type, is_private });
+  if (gameServerEnabled && game_type === "chess") {
+    return createGameServerRoom({ name, game_type, is_private });
   }
   if (!supabase) throw new Error("Online rooms are not configured.");
   const max_players = 2;
@@ -56,9 +56,9 @@ export async function createRoom({ name, game_type, is_private }) {
 }
 
 export async function joinRoom(roomId, gameType = "chess", backend = null) {
-  if (cloudflareEnabled && (backend === "cloudflare" || gameType === "chess")) {
+  if (gameServerEnabled && (backend === "game-server" || gameType === "chess")) {
     try {
-      return await joinCloudflareRoom(roomId);
+      return await joinGameServerRoom(roomId);
     } catch (error) {
       // A 404 means this is an older Supabase room, not a Cloudflare room.
       if (error.status !== 404) throw error;
@@ -71,7 +71,7 @@ export async function joinRoom(roomId, gameType = "chess", backend = null) {
 }
 
 export async function leaveRoom(roomId, backend = "supabase") {
-  if (backend === "cloudflare") return leaveCloudflareRoom(roomId);
+  if (backend === "game-server") return leaveGameServerRoom(roomId);
   if (!supabase) return;
   const { error } = await supabase.rpc("leave_game_room", { p_room_id: roomId });
   if (error) throw error;
