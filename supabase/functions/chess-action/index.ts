@@ -64,6 +64,7 @@ Deno.serve(async (req) => {
       p_fen: chess.fen(),
       p_move: { from: played.from, to: played.to, san: played.san, promotion: played.promotion || null },
       p_is_over: chess.isGameOver(),
+      p_is_draw: chess.isDraw(),
     });
     if (commitError) return json({ error: commitError.message }, 409);
     return json({ state: committed.state, version: committed.version, move: played.san, game_over: chess.isGameOver() });
