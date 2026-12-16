@@ -6,7 +6,7 @@ This is a progressive migration. It does not delete Supabase or alter existing a
 
 - GitHub Pages remains the static website host.
 - Supabase Auth remains the identity provider.
-- Supabase remains the room and player-membership authority, and keeps a durable copy of chess positions.
+- Supabase remains the room and player-membership authority, and keeps a durable copy of chess positions. Two small RPCs consolidate ticket authorization and durable checkpoints to reduce REST round-trips.
 - Cloudflare Workers issues short-lived signed connection tickets.
 - One SQLite-backed Durable Object per chess room owns the live FEN/version, validates moves with `chess.js`, and broadcasts them over hibernatable WebSockets.
 - The frontend adapter is in `src/services/chess-realtime.js`; only multiplayer chess uses it. Tic-tac-toe, War, profiles, friends, and cosmetics continue using their existing Supabase paths.
@@ -21,7 +21,8 @@ The Supabase access token is used only for the HTTPS ticket request. It is not p
 - A per-room promise queue serializes initialization, moves, voluntary exits, and disconnect checkpoints. It preserves move order without holding Cloudflare's global `blockConcurrencyWhile()` lock across Supabase network calls.
 - Live state is carried in hibernation-safe WebSocket attachments.
 - The Durable Object checkpoints to its SQLite storage every 20 plies, at game end, and when a connection closes. This deliberately avoids a storage write for every move.
-- Every 20-ply checkpoint and final disconnect also updates `public.game_states` in Supabase. A completed match sets `rooms.status = 'finished'`.
+- Every 20-ply checkpoint and final disconnect also updates `public.game_states` in Supabase through one atomic RPC. A completed match sets `rooms.status = 'finished'` in the same transaction.
+- Ticket authorization uses one authenticated Supabase RPC instead of separate Auth, room, membership, and game-state HTTP requests. Checkpoints use one service-role RPC instead of separate table updates.
 - If a player leaves normally, the existing `leave_game_room` RPC continues to handle room membership and reset behavior. The Durable Object closes the opponent connection so the frontend can leave the same match cleanly.
 - If the Durable Object is restarted while clients remain connected, their hibernation attachments restore the latest live state. If all clients disconnect, the last close handler persists the state before the object becomes idle.
 
@@ -47,9 +48,14 @@ Official references:
 - [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
 - [Durable Object WebSocket hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
 
-## Apply the Supabase presence migration first
+## Apply the Supabase migrations first
 
-Open `supabase/migrations/202612160008_cloudflare_chess_presence.sql` on this branch in GitHub, copy the complete SQL, then open Supabase Dashboard → SQL Editor for the existing WaifuChess project. Paste the SQL and run it once. It replaces only the stale-room cleanup function; it does not delete data or change other game modes. Do this before deploying the Worker, otherwise chess players will be considered stale before the 20-minute room alarm refreshes them.
+In the existing WaifuChess project, open Supabase Dashboard → SQL Editor. Apply these two files from this branch in order, copying each complete SQL file and running it once:
+
+1. `supabase/migrations/202612160008_cloudflare_chess_presence.sql` — gives chess rooms a 25-minute stale timeout while keeping 90 seconds for other game modes.
+2. `supabase/migrations/202612160009_chess_rpc_optimization.sql` — adds one authenticated RPC for ticket authorization and one service-role-only RPC for atomic chess checkpoints.
+
+Neither migration deletes player data. Apply both before deploying the Worker. The second migration is required by the current Worker code; without it, ticket requests and checkpoints will fail.
 
 ## Deploy from Windows PowerShell
 
