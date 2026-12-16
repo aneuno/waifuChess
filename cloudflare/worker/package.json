@@ -1,0 +1,12 @@
+{
+  "name": "waifuchess-realtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "chess.js": "1.4.0"
+  }
+}
