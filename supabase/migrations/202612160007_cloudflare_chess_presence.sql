@@ -21,7 +21,7 @@ begin
     from public.room_players
     where (
       room_id in (select id from public.rooms where game_type = 'chess')
-      and last_seen_at < now() - interval '22 minutes'
+      and last_seen_at < now() - interval '25 minutes'
     ) or (
       room_id not in (select id from public.rooms where game_type = 'chess')
       and last_seen_at < now() - interval '90 seconds'
@@ -34,7 +34,7 @@ begin
     if v_game_type = 'chess' then
       delete from public.room_players
       where room_id = v_room_id
-        and last_seen_at < now() - interval '22 minutes';
+        and last_seen_at < now() - interval '25 minutes';
     else
       delete from public.room_players
       where room_id = v_room_id
