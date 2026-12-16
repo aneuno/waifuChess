@@ -75,31 +75,38 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
   const chess = new Chess(initialFen && initialFen !== "start" ? initialFen : undefined);
   let selected = null, legal = [], busy = false;
   let stateVersion = Number(state?.version || 0);
-  const me = players?.find(p=>p.seat===seat)?.profiles?.username || "You";
-  const opponent = players?.find(p=>p.seat!==seat)?.profiles?.username || (local ? "Bot" : "Waiting…");
-  const isMyTurn = () => local ? chess.turn() === "w" : (chess.turn() === "w" ? seat === 0 : seat === 1);
-  showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><p>♔ White: ${escape(players?.find(p=>p.seat===0)?.profiles?.username || me)}</p><p>♚ Black: ${escape(players?.find(p=>p.seat===1)?.profiles?.username || opponent)}</p><div class="game-status-line" id="chessStatus"></div><button class="btn btn-outline" id="flipBoard">Flip board</button>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
+  // A room UUID is random. Its first hex digit deterministically assigns
+  // one of the two seats to White, so both clients always agree.
+  const whiteSeat = local ? (Math.random() < 0.5 ? 0 : 1) : whiteSeatForRoom(room.id);
+  const myColor = local ? (whiteSeat === 0 ? "w" : "b") : (seat === whiteSeat ? "w" : "b");
+  const botColor = myColor === "w" ? "b" : "w";
+  const whiteName = local ? (myColor === "w" ? "You" : "Bot") : (players?.find(p=>p.seat===whiteSeat)?.profiles?.username || "Waiting…");
+  const blackName = local ? (myColor === "b" ? "You" : "Bot") : (players?.find(p=>p.seat!==whiteSeat)?.profiles?.username || "Waiting…");
+  const isMyTurn = () => chess.turn() === myColor;
+  showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><p><span class="side-label white-side-label">WHITE</span> ${escape(whiteName)}</p><p><span class="side-label black-side-label">BLACK</span> ${escape(blackName)}</p><div class="game-status-line" id="chessStatus"></div>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
-  let flipped = seat === 1;
-  document.getElementById("flipBoard").onclick = ()=>{flipped=!flipped;draw();};
-  if(local) document.getElementById("resetChess").onclick=()=>{chess.reset();draw();};
+  if(local) document.getElementById("resetChess").onclick=()=>{chess.reset();draw();if(botColor==="w")setTimeout(botMove,350);};
   function draw() {
     const board = document.getElementById("chessBoard"); if(!board) return;
     board.innerHTML="";
     const matrix=chess.board();
-    const ranks=flipped?[0,1,2,3,4,5,6,7]:[7,6,5,4,3,2,1,0];
-    const cols=flipped?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
+    const ranks=myColor==="b"?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
+    const cols=myColor==="b"?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
     for(const r of ranks) for(const c of cols) {
       const sq=files[c]+(8-r), piece=matrix[r][c], btn=document.createElement("button");
       btn.className=`square ${(r+c)%2?"dark":"light"}${selected===sq?" selected":""}${legal.includes(sq)?" legal":""}`;
       btn.setAttribute("aria-label",sq);
-      const myColor = seat === 0 ? "w" : "b";
       if (piece && piece.color === myColor && chessSkin?.image_url && piece.type === chessSkin.equipped_piece_type && (chessSkin.piece_type === "all" || chessSkin.piece_type === piece.type)) {
         const art=document.createElement("span"); art.className="piece-skin-art";
         const img=document.createElement("img"); img.src=chessSkin.image_url; img.alt=""; img.loading="lazy";
-        const mark=document.createElement("span"); mark.className="piece-skin-mark "+(piece.color==="w"?"white-piece":"black-piece"); mark.textContent=PIECES[piece.color+piece.type];
+        const mark=document.createElement("span"); mark.className="piece-skin-mark piece-symbol "+(piece.color==="w"?"piece-white white-piece":"piece-black black-piece"); mark.textContent=PIECES[piece.color+piece.type];
         art.append(img,mark); btn.append(art);
-      } else if (piece) btn.textContent=PIECES[piece.color+piece.type];
+      } else if (piece) {
+        const symbol=document.createElement("span");
+        symbol.className="piece-symbol "+(piece.color==="w"?"piece-white":"piece-black");
+        symbol.textContent=PIECES[piece.color+piece.type];
+        btn.append(symbol);
+      }
       btn.onclick=()=>clickSquare(sq); board.append(btn);
     }
     const status=chess.isCheckmate()?"Checkmate.":chess.isDraw()?"Draw.":chess.isCheck()?"Check!":`Turn: ${chess.turn()==="w"?"White":"Black"}.`;
@@ -113,7 +120,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       if(move) { if(local) {draw(); if(!chess.isGameOver()) setTimeout(botMove,350);} else await sendMove(chess.fen(),move); }
       return;
     }
-    if(piece && piece.color===chess.turn()) {selected=sq;legal=chess.moves({square:sq,verbose:true}).map(m=>m.to);} else {selected=null;legal=[];}
+    if(piece && piece.color===myColor) {selected=sq;legal=chess.moves({square:sq,verbose:true}).map(m=>m.to);} else {selected=null;legal=[];}
     draw();
   }
   async function sendMove(_fen,move) {
@@ -155,7 +162,8 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
   function chooseBotChessMove(position) {
     const moves = position.moves({ verbose:true });
     if (!moves.length) return null;
-    let bestScore = Infinity;
+    const botIsWhite = botColor === "w";
+    let bestScore = botIsWhite ? -Infinity : Infinity;
     let bestMoves = [];
     for (const candidate of moves) {
       const afterBot = new Chess(position.fen());
@@ -163,26 +171,33 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       let score;
       if (afterBot.isGameOver()) score = evaluateChessPosition(afterBot);
       else {
-        score = -Infinity;
+        score = botIsWhite ? Infinity : -Infinity;
         for (const reply of afterBot.moves({ verbose:true })) {
           const afterReply = new Chess(afterBot.fen());
           afterReply.move({ from:reply.from, to:reply.to, promotion:reply.promotion || "q" });
-          score = Math.max(score, evaluateChessPosition(afterReply));
+          const replyScore = evaluateChessPosition(afterReply);
+          score = botIsWhite ? Math.min(score,replyScore) : Math.max(score,replyScore);
         }
       }
-      if (score < bestScore) { bestScore = score; bestMoves = [candidate]; }
+      if ((botIsWhite && score > bestScore) || (!botIsWhite && score < bestScore)) { bestScore = score; bestMoves = [candidate]; }
       else if (score === bestScore) bestMoves.push(candidate);
     }
     return bestMoves[Math.floor(Math.random() * bestMoves.length)] || moves[0];
   }
   async function botMove() {
-    if(chess.isGameOver() || chess.turn() !== "b") return;
+    if(chess.isGameOver() || chess.turn() !== botColor) return;
     const choice = chooseBotChessMove(chess);
     if (!choice) return;
     chess.move({ from:choice.from, to:choice.to, promotion:choice.promotion || "q" });
     draw();
   }
   draw();
+  if(local && botColor==="w") setTimeout(botMove,350);
+}
+
+function whiteSeatForRoom(roomId) {
+  const firstHexDigit = Number.parseInt(String(roomId).replaceAll("-","").slice(0,1),16);
+  return Number.isFinite(firstHexDigit) && firstHexDigit % 2 === 0 ? 0 : 1;
 }
 
 function renderTic({room,state,seat,players,local}) {
