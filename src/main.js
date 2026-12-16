@@ -41,18 +41,38 @@ export function closeModal() {
   $("modalContent").innerHTML = "";
 }
 
+const VIEW_SECTIONS = {
+  home: ["homeView", "lobbyPreview"],
+  games: ["gamesSection"],
+  lobby: ["lobbyView"],
+  cosmetics: ["cosmeticsView"],
+  collection: ["collectionView"]
+};
+
 function showView(view) {
-  $("homeView").classList.toggle("hidden", view !== "home");
-  $("gamesSection").classList.toggle("hidden", view !== "games");
-  $("lobbyPreview").classList.toggle("hidden", view !== "home");
-  $("lobbyView").classList.toggle("hidden", view !== "lobby");
-  $("cosmeticsView").classList.toggle("hidden", view !== "cosmetics");
-  $("collectionView").classList.toggle("hidden", view !== "collection");
-  document.querySelectorAll(".nav-link, .sidebar-link[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  if (!Object.hasOwn(VIEW_SECTIONS, view)) return;
+
+  // Every top-level page is controlled in one place to prevent sections
+  // from accidentally remaining visible on the wrong page.
+  const visibleSections = new Set(VIEW_SECTIONS[view]);
+  for (const sectionId of [
+    "homeView", "gamesSection", "lobbyPreview",
+    "lobbyView", "cosmeticsView", "collectionView"
+  ]) {
+    $(sectionId).classList.toggle("hidden", !visibleSections.has(sectionId));
+  }
+
+  document.querySelectorAll("[data-view]").forEach(button => {
+    const active = button.dataset.view === view;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+
   if (view === "lobby") refreshRooms();
   if (view === "cosmetics") openCosmeticsPage();
   if (view === "collection") openCollectionPage();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 async function refreshRooms() {
@@ -132,6 +152,7 @@ function bindUI() {
   $("mobileMenu").onclick = () => showView(document.querySelector(".lobby-view").classList.contains("hidden") ? "lobby" : "home");
 }
 bindUI();
+showView("home");
 preloadCosmetics().catch(error => console.warn("Cosmetics preload failed:", error.message));
 if (!supabase) {
   refreshAccount();
