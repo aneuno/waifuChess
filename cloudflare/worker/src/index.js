@@ -9,7 +9,7 @@ const json = (value, status = 200, extraHeaders = {}) => new Response(JSON.strin
 function toBase64Url(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 function fromBase64Url(value) {
@@ -67,8 +67,8 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/health") return json({ ok: true, service: "waifuchess-realtime" });
 
-    const ticketMatch = url.pathname.match(/^\\/ticket\\/([0-9a-f-]{36})$/i);
-    const socketMatch = url.pathname.match(/^\\/ws\\/chess\\/([0-9a-f-]{36})$/i);
+    const ticketMatch = url.pathname.match(/^\/ticket\/([0-9a-f-]{36})$/i);
+    const socketMatch = url.pathname.match(/^\/ws\/chess\/([0-9a-f-]{36})$/i);
     if (ticketMatch && request.method === "POST") {
       const user = await authenticate(request, env);
       if (!user) return json({ error: "Authentication required" }, 401, cors);
