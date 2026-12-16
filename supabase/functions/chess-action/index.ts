@@ -45,7 +45,9 @@ Deno.serve(async (req) => {
     if (!gameState) return json({ error: "Game state not found." }, 404);
 
     const chess = new Chess(gameState.state?.fen || undefined);
-    const expectedColor = member.seat === 0 ? "w" : "b";
+    const firstHexDigit = Number.parseInt(roomId.replaceAll("-", "").slice(0, 1), 16);
+    const whiteSeat = firstHexDigit % 2 === 0 ? 0 : 1;
+    const expectedColor = member.seat === whiteSeat ? "w" : "b";
     if (chess.turn() !== expectedColor) return json({ error: "It is not your turn." }, 403);
     let played;
     try {
