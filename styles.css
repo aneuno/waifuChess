@@ -788,3 +788,34 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
  .wardrobe-piece-picker,.wardrobe-skin-picker{padding:14px}
  .wardrobe-skin-list{max-height:300px}
 }
+
+
+/* Player profiles and reusable avatar components. */
+.account-profile-trigger{display:inline-flex;align-items:center;gap:9px;padding:4px 10px 4px 4px;border:1px solid #ffffff18;background:#ffffff08;color:#e8e2f0;cursor:pointer;font-size:12px}
+.account-profile-trigger:hover,.inline-profile-link:hover,.game-player-profile:hover{border-color:#a78bfa88;color:#fff}
+.user-avatar{position:relative;display:inline-grid;place-items:center;flex:0 0 var(--avatar-size,36px);width:var(--avatar-size,36px);height:var(--avatar-size,36px);overflow:hidden;border:1px solid #8e7ab555;background:linear-gradient(145deg,#393047,#211e2c);color:#cbb9ef;font:600 calc(var(--avatar-size,36px)*.48)/1 'Space Grotesk',sans-serif}
+.user-avatar .avatar-fallback{position:absolute;inset:0;display:grid;place-items:center}
+.user-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.inline-profile-link{padding:0;border:0;border-bottom:1px solid #8f7ab5;background:none;color:#d4c2ff;font:inherit;cursor:pointer}
+.profile-modal{width:min(510px,100%)}
+.profile-hero{display:flex;align-items:center;gap:18px;padding:8px 0 22px;border-bottom:1px solid #ffffff18}
+.profile-avatar-large{--avatar-size:104px;flex-basis:104px;border:1px solid #a78bfa77;box-shadow:0 0 32px #8e70e822}
+.profile-hero-copy{min-width:0}
+.profile-hero-copy h2{overflow-wrap:anywhere;margin:5px 0 7px}
+.profile-member-since{font-size:11px;color:var(--muted)}
+.profile-edit-section{padding-top:20px}
+.profile-edit-section h3{font:600 14px 'Space Grotesk';margin:0 0 7px}
+.profile-edit-section p{font-size:11px;margin:0 0 14px}
+.profile-edit-actions{display:flex;gap:9px;margin-top:12px}
+.profile-edit-actions .btn{flex:1}
+.game-player-line{display:flex;align-items:center;gap:6px;min-width:0}
+.game-player-profile{display:inline-flex;align-items:center;gap:7px;min-width:0;padding:2px 4px;border:1px solid transparent;background:transparent;color:#e7e0f0;text-align:left;font-size:11px}
+.game-player-profile>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.war-player-strip{display:flex;justify-content:center;align-items:center;gap:28px;margin-bottom:12px}
+@media(max-width:600px){
+ .account-profile-trigger{gap:6px;padding-right:6px;font-size:10px}
+ .account-profile-trigger .user-avatar{--avatar-size:30px}
+ .profile-hero{gap:13px}
+ .profile-avatar-large{--avatar-size:82px;flex-basis:82px}
+ .war-player-strip{gap:10px;flex-wrap:wrap}
+}
