@@ -26,7 +26,7 @@ From the repository root:
     npm run check
     npm start
 
-Set SUPABASE_ANON_KEY to the existing public publishable/anon key. Never use a service-role key.
+Set SUPABASE_ANON_KEY to the existing public publishable/anon key. Set SUPABASE_SERVICE_ROLE_KEY to the private service-role key only in the VM's server-side .env file; it is used only to read opponents' equipped cosmetic IDs. Never commit it, put it in frontend files, or send it in chat. Without it, chess still works but opponent skins will not load. For a local Windows test, change DATABASE_PATH in .env to ./data/waifuchess.sqlite.
 
 ## Oracle Cloud Always Free deployment
 
@@ -42,7 +42,20 @@ Install Docker Engine and Docker Compose on the VM, clone this repository, then:
     nano .env
     docker compose up -d --build
 
-The container listens only on 127.0.0.1:3000. Put Nginx in front of it for HTTPS and WebSocket proxying. Use a publicly trusted TLS certificate for the VM's public IP. Let's Encrypt now supports short-lived IP-address certificates (160 hours); Certbot 5.4+ supports issuance with --ip-address and the shortlived profile. Automate renewal and reload Nginx after renewal:
+The container listens only on 127.0.0.1:3000. Install Nginx and Certbot on the VM. Stop Nginx temporarily and request a trusted IP-address certificate (Certbot 5.4+):
+
+    sudo snap install certbot --classic
+    sudo systemctl stop nginx
+    sudo certbot certonly --standalone --preferred-profile shortlived --ip-address YOUR_VM_PUBLIC_IP
+    sudo systemctl start nginx
+
+Copy server/nginx/waifuchess.conf to /etc/nginx/sites-available/waifuchess, replace YOUR_VM_PUBLIC_IP in the file, enable it, then test and reload:
+
+    sudo ln -s /etc/nginx/sites-available/waifuchess /etc/nginx/sites-enabled/waifuchess
+    sudo nginx -t
+    sudo systemctl reload nginx
+
+Configure automatic certificate renewal. Create executable scripts in /etc/letsencrypt/renewal-hooks/pre and /etc/letsencrypt/renewal-hooks/post to stop and start Nginx while Certbot's standalone HTTP-01 challenge runs. Add a deploy hook to reload Nginx after renewal. The IP certificates are valid for 160 hours, so automated renewal is essential:
 https://letsencrypt.org/2026/01/15/6day-and-ip-address-general-availability
 https://letsencrypt.org/2026/03/11/shorter-certs-certbot
 
