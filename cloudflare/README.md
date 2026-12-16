@@ -10,7 +10,8 @@ This is a progressive migration. It does not delete Supabase or alter existing a
 - Cloudflare Workers issues short-lived signed connection tickets.
 - One SQLite-backed Durable Object per chess room owns the live FEN/version, validates moves with `chess.js`, and broadcasts them over hibernatable WebSockets.
 - The frontend adapter is in `src/services/chess-realtime.js`; only multiplayer chess uses it. Tic-tac-toe, War, profiles, friends, and cosmetics continue using their existing Supabase paths.
-- The existing 20-second room-presence heartbeat is intentionally retained in this first cut so the current 90-second stale-room cleanup behavior is not weakened. That still creates Supabase presence traffic; it should be optimized separately after the WebSocket path has passed real two-account tests.
+- Chess no longer sends a Supabase heartbeat every 20 seconds per player. Each active chess room uses one Durable Object alarm every 20 minutes to refresh room presence; a disconnect marks the room stale so the existing cleanup job can remove abandoned players. War and Tic-tac-toe keep their existing 20-second Supabase heartbeat.
+- The migration `supabase/migrations/202612160007_cloudflare_chess_presence.sql` changes the stale timeout to 22 minutes for chess only; other game modes retain the 90-second timeout. Apply this migration in Supabase SQL Editor before deploying the Worker.
 
 The Supabase access token is used only for the HTTPS ticket request. It is not put in the WebSocket URL or forwarded to the Durable Object. The WebSocket URL contains only a 30-second HMAC-signed ticket.
 
@@ -34,7 +35,8 @@ At 40–80 total plies per game:
 - Cloudflare applies a 20:1 billing ratio to inbound Durable Object WebSocket messages: about 20,000–40,000 request-equivalents/day.
 - Add about 20,000 Durable Object WebSocket connection requests: approximately 40,000–60,000 Durable Object requests/day.
 - The Worker receives about 40,000 requests/day for ticket issuance and WebSocket upgrades.
-- A checkpoint every 20 plies means approximately 20,000–40,000 Durable Object storage row writes/day, before final-close checkpoints.
+- One 20-minute presence alarm per active chess room adds about 5,000 alarm invocations/day at roughly 70 concurrent rooms, or 36,000/day in a 500-room peak-concurrency scenario.
+- A checkpoint every 20 plies means approximately 20,000–40,000 Durable Object storage row writes/day, plus alarm scheduling/rescheduling writes.
 
 These are workload estimates, not a capacity guarantee. Reconnects, unusually long games, other Workers in the account, and real concurrency all matter. Cloudflare Free currently documents 100,000 Worker requests/day, 100,000 Durable Object requests/day, 100,000 SQLite row writes/day, and 5 million SQLite row reads/day. Exceeding a Free limit can cause further operations of that type to fail. The estimate leaves headroom but is not enough to claim 1,000-player production readiness without load testing.
 
@@ -43,6 +45,10 @@ Official references:
 - [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 - [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
 - [Durable Object WebSocket hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+
+## Apply the Supabase presence migration first
+
+Open `supabase/migrations/202612160007_cloudflare_chess_presence.sql` on this branch in GitHub, copy the complete SQL, then open Supabase Dashboard → SQL Editor for the existing WaifuChess project. Paste the SQL and run it once. It replaces only the stale-room cleanup function; it does not delete data or change other game modes. Do this before deploying the Worker, otherwise chess players will be considered stale before the 20-minute room alarm refreshes them.
 
 ## Deploy from Windows PowerShell
 
