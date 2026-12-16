@@ -191,7 +191,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
     renderMoveHistory();
   }
   async function clickSquare(sq) {
-    if(busy||chess.isGameOver()||!isMyTurn()) return;
+    if(busy||pendingPromotion||chess.isGameOver()||!isMyTurn()) return;
     const piece=chess.get(sq);
     if(selected && legal.includes(sq)) {
       const movingPiece=chess.get(selected);
@@ -225,7 +225,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
     }
   }
   function toFrenchNotation(san) {
-    return String(san).replace(/^K/,"R").replace(/^Q/,"D").replace(/^R/,"T").replace(/^B/,"F").replace(/^N/,"C").replace(/=Q/,"=D").replace(/=R/,"=T").replace(/=B/,"=F").replace(/=N/,"=C");
+    return String(san).replace(/^[KQRBN]/,letter=>({K:"R",Q:"D",R:"T",B:"F",N:"C"}[letter])).replace(/=([QRBN])/g,(_,letter)=>"="+({Q:"D",R:"T",B:"F",N:"C"}[letter]));
   }
   async function sendMove(_fen,move) {
     busy=true;
