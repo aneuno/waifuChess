@@ -300,7 +300,7 @@ export class ChessRoom extends DurableObject {
   async markRoomPlayersStale(roomId) {
     if (!roomId) return;
     const serviceKey = this.env.SUPABASE_SERVICE_ROLE_KEY;
-    const staleAt = new Date(Date.now() - 23 * 60 * 1000).toISOString();
+    const staleAt = new Date(Date.now() - 26 * 60 * 1000).toISOString();
     const response = await fetch(
       this.env.SUPABASE_URL + "/rest/v1/room_players?room_id=eq." + encodeURIComponent(roomId),
       {
