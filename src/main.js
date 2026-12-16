@@ -39,6 +39,7 @@ export function closeModal() {
     window.dispatchEvent(new Event("waifuchess:exit-game"));
   }
   $("modalBackdrop").classList.add("hidden");
+  $("modalBackdrop").classList.remove("profile-page-backdrop");
   $("modalContent").innerHTML = "";
 }
 
