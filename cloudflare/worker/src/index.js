@@ -20,6 +20,17 @@ async function authenticate(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const origin = request.headers.get("origin") || "";
+    const allowedOrigins = (env.ALLOWED_ORIGINS || "https://aneuno.github.io,http://localhost:5500,http://127.0.0.1:5500").split(",");
+    if (origin && !allowedOrigins.includes(origin)) return json({ error: "Origin not allowed" }, 403);
+    const cors = origin ? {
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "POST, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type",
+      "access-control-max-age": "86400",
+      "vary": "Origin"
+    } : {};
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/health") return json({ ok: true, service: "waifuchess-realtime" });
 
     const ticketMatch = url.pathname.match(/^\/ticket\/([0-9a-f-]{36})$/i);
@@ -36,7 +47,7 @@ export default {
           authorization: user.authorization
         }
       });
-      return stub.fetch(internal);
+      const response = await stub.fetch(internal);\n      const headers = new Headers(response.headers);\n      for (const [key, value] of Object.entries(cors)) headers.set(key, value);\n      return new Response(response.body, { status: response.status, headers });
     }
 
     if (socketMatch && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
