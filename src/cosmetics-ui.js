@@ -112,6 +112,7 @@ function renderCollection(target,data,player) {
   const skins = ownedCards(data,player,"skin");
   const cards = ownedCards(data,player,"card");
   const equippedSkin = player.equipment?.chess_skin_id;
+  const activeSkin = skins.find(item=>item.id===equippedSkin);
   const equippedCard = player.equipment?.card_appearance_id;
   const makeCard = (item,type,equipped) => {
     const pieceChoices = item.piece_type && item.piece_type!=="all" ? [item.piece_type] : ["q","k","r","b","n","p"];
