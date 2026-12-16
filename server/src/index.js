@@ -459,7 +459,7 @@ const wss = new WebSocketServer({
 
 server.on("upgrade", async (req, socket, head) => {
   if (req.headers.origin !== APP_ORIGIN) {
-    socket.write("HTTP/1.1 403 Forbidden\\r\\n\\r\\n");
+    socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
     socket.destroy();
     return;
   }
