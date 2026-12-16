@@ -927,3 +927,51 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
 .profile-game-tab{border:1px solid #ffffff18;background:#ffffff06;color:#aaa3b8;padding:9px 15px;font:600 11px 'Space Grotesk';cursor:pointer}
 .profile-game-tab:hover{border-color:#a78bfa77;color:#e5d9ff}
 .profile-game-tab.active{background:#a78bfa20;border-color:#a78bfa88;color:#e4d7ff}
+
+
+/* Full-screen match experience for every game. */
+.modal-backdrop:has(.game-modal){padding:0;display:block;overflow:auto;background:#111019f5;backdrop-filter:blur(8px)}
+.modal.game-modal{position:relative;width:100%;max-width:none;height:100dvh;max-height:none;min-height:100dvh;margin:0;padding:24px clamp(18px,3vw,48px) 30px;border:0;border-radius:0;overflow:auto;background:#19181e;box-shadow:none}
+.game-modal .game-top{max-width:1700px;margin:0 auto 20px;padding-bottom:15px;border-bottom:1px solid #ffffff18}
+.game-modal .game-layout{max-width:1700px;margin:0 auto;min-height:calc(100dvh - 115px)}
+.game-modal .chess-game-layout{grid-template-columns:minmax(0,1fr) minmax(270px,330px);gap:clamp(18px,2.4vw,36px);align-items:stretch}
+.chess-board-column{display:grid;place-items:center;min-width:0}
+.game-modal .board{width:min(100%,calc(100dvh - 155px),900px);max-width:none;margin:0;border-width:4px}
+.game-modal .chess-game-side{min-height:0;overflow:hidden;padding:0;display:flex;flex-direction:column;gap:0;background:#222127}
+.chess-players{display:grid;gap:11px;padding:17px;border-bottom:1px solid #ffffff18}
+.chess-players h3,.chess-history h3,.chess-promotion-panel h3{font:700 10px 'Space Grotesk';letter-spacing:1.5px;color:#b9b3c2;margin:0}
+.chess-history{display:flex;flex:1;min-height:160px;flex-direction:column;padding:17px;overflow:hidden}
+.chess-history-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.chess-history-heading>span{font:600 10px 'Space Grotesk';color:#aaa2b5}
+.chess-history ol{list-style:none;display:grid;align-content:start;gap:3px;overflow:auto;padding:10px 0 0;margin:0;min-height:0}
+.chess-history-row{display:grid;grid-template-columns:30px 1fr 1fr;gap:8px;padding:8px 9px;background:#ffffff06;font:500 12px 'Space Grotesk';font-variant-numeric:tabular-nums}
+.chess-history-row:nth-child(even){background:#ffffff0b}
+.chess-move-number{color:#8e8798}
+.history-empty{padding:14px 8px;color:#8e8798;font-size:11px}
+.chess-promotion-panel{padding:15px 17px;border-bottom:1px solid #ffffff18;background:#2b2832}
+.chess-promotion-panel[hidden]{display:none}
+.chess-promotion-panel p{margin:6px 0 12px;font-size:10px}
+.promotion-options{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.promotion-options button{display:grid;place-items:center;gap:5px;min-width:0;padding:9px 3px;background:#393440;border:1px solid #ffffff20;color:#eeeaf3}
+.promotion-options button:hover{border-color:#b69ce9;background:#4a4057}
+.promotion-options button span{font:34px/1 'Segoe UI Symbol',serif}
+.promotion-options button small{font-size:9px;color:#c3bacf}
+.game-modal .tic-board{width:min(75vh,100%);max-width:620px}
+.game-modal .war-table{min-height:calc(100dvh - 150px);align-content:center}
+@media(max-width:850px){
+ .modal.game-modal{padding:15px 14px 22px}
+ .game-modal .game-layout,.game-modal .chess-game-layout{grid-template-columns:1fr;min-height:0}
+ .game-modal .board{width:min(100%,calc(100vw - 28px),calc(100dvh - 330px));}
+ .game-modal .chess-game-side{overflow:visible}
+ .chess-history{min-height:180px;max-height:260px}
+ .game-modal .tic-board{width:min(65vh,100%);max-width:520px}
+ .game-modal .war-table{min-height:calc(100dvh - 110px)}
+}
+@media(max-width:520px){
+ .game-modal .game-top{margin-bottom:13px}
+ .game-modal .game-top h2{font-size:18px}
+ .game-modal .board{width:min(100%,calc(100vw - 28px),calc(100dvh - 390px));}
+ .chess-players{padding:12px}
+ .chess-history{padding:13px;min-height:150px;max-height:210px}
+ .game-modal .tic-board{width:min(48vh,100%)}
+}
