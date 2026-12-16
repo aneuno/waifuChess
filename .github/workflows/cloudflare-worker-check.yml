@@ -6,6 +6,8 @@ on:
       - cloudflare-backend-foundation
     paths:
       - "cloudflare/worker/**"
+      - "src/games/launcher.js"
+      - "src/services/chess-realtime.js"
       - ".github/workflows/cloudflare-worker-check.yml"
   pull_request:
     branches:
