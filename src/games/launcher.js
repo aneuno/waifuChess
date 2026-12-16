@@ -92,7 +92,8 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       const sq=files[c]+(8-r), piece=matrix[r][c], btn=document.createElement("button");
       btn.className=`square ${(r+c)%2?"dark":"light"}${selected===sq?" selected":""}${legal.includes(sq)?" legal":""}`;
       btn.setAttribute("aria-label",sq);
-      if (piece && chessSkin?.image_url && (chessSkin.piece_type === "all" || chessSkin.piece_type === piece.type)) {
+      const myColor = seat === 0 ? "w" : "b";
+      if (piece && piece.color === myColor && chessSkin?.image_url && piece.type === chessSkin.equipped_piece_type && (chessSkin.piece_type === "all" || chessSkin.piece_type === piece.type)) {
         const art=document.createElement("span"); art.className="piece-skin-art";
         const img=document.createElement("img"); img.src=chessSkin.image_url; img.alt=""; img.loading="lazy";
         const mark=document.createElement("span"); mark.className="piece-skin-mark "+(piece.color==="w"?"white-piece":"black-piece"); mark.textContent=PIECES[piece.color+piece.type];
