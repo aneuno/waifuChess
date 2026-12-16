@@ -108,7 +108,7 @@ async function refreshAccount() {
     $("openAuth").onclick = () => openAuthModal("login");
     $("openRegister").onclick = () => openAuthModal("register");
   } else {
-    const name = user.user_metadata?.username || user.email?.split("@")[0] || "Player";
+    const name = user.user_metadata?.username || user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.user_metadata?.full_name || user.user_metadata?.name || (user.email && !user.email.endsWith("@waifuchess.invalid") ? user.email.split("@")[0] : "Player");
     $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
     $("logout").onclick = async () => { await signOut(); toast("You have been signed out."); await refreshAccount(); };
   }
