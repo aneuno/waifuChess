@@ -327,3 +327,198 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
 @media(max-width:520px){.gacha-banner{grid-template-columns:100px 1fr}.gacha-banner-info{padding:11px}.gacha-banner-info h3{font-size:16px}.gacha-banner-art>span{font-size:54px}.gacha-banner-bottom{align-items:flex-start;flex-direction:column}}
 
 .skin-piece-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;color:var(--muted);font-size:10px}.skin-piece-choice select{min-width:0;max-width:62%;padding:6px 8px;background:#19181e;border:1px solid #4a4652;border-radius:2px;color:#eee;font-size:11px}.owned-cosmetic [data-equip]{margin-top:8px}
+
+
+/* Dedicated mobile layout — functionality and content remain unchanged */
+@media (max-width: 760px) {
+  html, body { width:100%; min-width:320px; overflow-x:hidden; }
+  body { padding-bottom:calc(68px + env(safe-area-inset-bottom)); }
+  .site-sidebar {
+    inset:auto 0 0 0;
+    width:100%;
+    height:calc(62px + env(safe-area-inset-bottom));
+    padding:5px 4px env(safe-area-inset-bottom);
+    display:flex;
+    flex-direction:row;
+    align-items:stretch;
+    justify-content:space-around;
+    gap:0;
+    background:#202026;
+    border-right:0;
+    border-top:1px solid #45414c;
+    box-shadow:0 -8px 24px #0005;
+  }
+  .sidebar-brand,.sidebar-label,.sidebar-spacer,.sidebar-footer { display:none!important; }
+  .sidebar-nav { display:contents; }
+  .sidebar-link {
+    flex:1 1 0;
+    min-width:0;
+    min-height:0;
+    height:100%;
+    padding:5px 1px 3px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    gap:3px;
+    border:0;
+    border-top:2px solid transparent;
+    border-left:0!important;
+    border-radius:0;
+    font-size:9px;
+    line-height:1.1;
+    white-space:nowrap;
+    color:#aaa6b1;
+  }
+  .sidebar-link>span:last-child { display:block!important; }
+  .sidebar-link.active {
+    border-top-color:#a98bea;
+    border-bottom:0;
+    background:#9b7bd51a;
+    color:#eee5ff;
+  }
+  .sidebar-icon { width:auto; font-size:19px; line-height:1; }
+  .topbar {
+    position:sticky;
+    top:0;
+    z-index:7;
+    height:58px;
+    margin-left:0;
+    padding:0 14px;
+    display:flex;
+    justify-content:space-between;
+  }
+  .topbar>.brand { display:flex!important; font-size:12px; gap:7px; }
+  .topbar>.brand .brand-mark { width:27px;height:27px;font-size:16px; }
+  .main-nav,.mobile-menu { display:none!important; }
+  .account-area { margin-left:auto; gap:6px; }
+  .account-area .account-name { display:none; }
+  .account-area .btn { min-height:36px;padding:8px 10px;font-size:10px; }
+  main { margin-left:0!important; width:100%; min-height:calc(100dvh - 126px); }
+  footer { margin-left:0!important; padding:16px 14px; }
+  .hero {
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+    padding:22px 15px 25px;
+    gap:12px;
+  }
+  .hero-art { order:0;width:100%;height:190px;max-width:330px;margin:0 auto; }
+  .hero-copy { order:1;width:100%;text-align:left; }
+  .hero-copy>p { font-size:13px;line-height:1.55; }
+  .hero h1 { font-size:clamp(34px,10vw,44px);margin:8px 0 12px;letter-spacing:-1.5px; }
+  .hero-actions { justify-content:flex-start;flex-direction:row;margin-top:16px; }
+  .hero-actions .btn { width:100%;min-height:44px; }
+  .hero-meta { justify-content:flex-start;gap:15px;margin-top:20px; }
+  .hero-meta strong { font-size:9px; }
+  .section { width:100%;padding:24px 14px 30px; }
+  .section-heading { align-items:center;gap:10px;margin-bottom:15px; }
+  .section-heading h2 { font-size:22px;margin:4px 0; }
+  .section-heading p { font-size:11px; }
+  .game-grid { grid-template-columns:1fr;gap:10px; }
+  .game-card:last-child { grid-column:auto; }
+  .game-card { display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:1fr auto; }
+  .game-visual { grid-row:1 / span 2;height:100%;min-height:130px; }
+  .chess-glyph { font-size:72px; }
+  .game-info { min-height:0;padding:12px 10px 6px;display:block; }
+  .game-info h3 { font-size:14px; }
+  .game-info p { font-size:10px;line-height:1.4; }
+  .game-status { display:none; }
+  .game-actions { padding:5px 10px 11px; }
+  .game-actions .btn { min-height:36px;font-size:10px; }
+  .lobby-preview { padding-top:5px; }
+  .lobby-view { padding-top:20px;min-height:60vh; }
+  .lobby-toolbar { gap:8px; }
+  .filter-tabs { width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px; }
+  .filter-tab { padding:9px 3px;font-size:10px; }
+  .room-row { display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;padding:10px; }
+  .room-icon { width:34px;height:34px; }
+  .room-main strong { font-size:11px; }
+  .room-main small { font-size:9px;line-height:1.3; }
+  .room-meta { display:none; }
+  .room-row .btn { grid-column:3;grid-row:1;min-height:35px;padding:7px 9px;font-size:10px; }
+  .gacha-wallet { width:100%;max-width:none;padding:11px 12px; }
+  .gacha-banner-grid { grid-template-columns:1fr; }
+  .gacha-banner { grid-template-columns:96px minmax(0,1fr);min-height:0; }
+  .gacha-banner-art { min-height:100%; }
+  .gacha-banner-art img { min-height:100%;max-height:none;object-fit:cover; }
+  .gacha-banner-info { padding:11px; }
+  .gacha-banner-info h3 { font-size:15px; }
+  .gacha-banner-info>p { min-height:0;font-size:10px; }
+  .gacha-rates { margin:9px 0;padding:8px 0; }
+  .gacha-rates span { font-size:9px; }
+  .gacha-banner-bottom { align-items:flex-start;flex-direction:column;gap:8px; }
+  .gacha-actions { width:100%; }
+  .gacha-actions .btn { flex:1;min-height:36px; }
+  .cosmetics-view .cosmetic-grid,.collection-view .cosmetic-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+  .cosmetic-item { padding:7px; }
+  .cosmetic-item strong { font-size:11px; }
+  .cosmetic-item small { font-size:9px;line-height:1.4; }
+  .skin-piece-choice { align-items:flex-start;flex-direction:column; }
+  .skin-piece-choice select { width:100%;max-width:none;min-height:35px; }
+  .owned-cosmetic .btn { width:100%;align-self:stretch;min-height:36px; }
+  .section-heading>.btn { min-height:36px;white-space:nowrap; }
+  .modal-backdrop { padding:0;align-items:end; }
+  .modal {
+    width:100%!important;
+    max-width:none!important;
+    max-height:94dvh;
+    padding:25px 15px calc(18px + env(safe-area-inset-bottom));
+    border-left:0;border-right:0;border-bottom:0;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+  .modal.game-modal {
+    width:100%!important;
+    height:100dvh;
+    max-height:100dvh;
+    padding:14px 10px calc(12px + env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
+  }
+  .game-top { flex:0 0 auto;gap:8px;margin-bottom:10px; }
+  .game-top h2 { font-size:18px; }
+  .game-layout {
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    overflow-y:auto;
+  }
+  .game-layout>div:first-child { width:100%;flex:0 0 auto; }
+  .board {
+    width:min(100%,calc(100vw - 24px));
+    max-width:calc(100vw - 24px);
+    margin:0 auto;
+    border-width:3px;
+  }
+  .square { font-size:clamp(22px,8.5vw,39px); }
+  .game-side {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    padding:10px;
+  }
+  .game-side h3,.game-status-line { grid-column:1/-1; }
+  .game-side p { font-size:10px; }
+  .game-side .btn { min-height:38px; }
+  .tic-board { width:min(100%,360px);margin:0 auto; }
+  .tic-cell { font-size:clamp(36px,12vw,52px); }
+  .war-table { min-height:240px;padding:14px; }
+  .playing-card { width:clamp(75px,24vw,100px);height:clamp(112px,36vw,145px); }
+  .toast-region { left:10px;right:10px;bottom:calc(76px + env(safe-area-inset-bottom)); }
+  .toast { max-width:none; }
+}
+@media (max-width:380px) {
+  .sidebar-link { font-size:8px; }
+  .sidebar-icon { font-size:17px; }
+  .game-card { grid-template-columns:88px minmax(0,1fr); }
+  .gacha-banner { grid-template-columns:82px minmax(0,1fr); }
+  .gacha-banner-info { padding:9px; }
+  .gacha-actions .btn { padding:7px 6px;font-size:9px; }
+  .section { padding-left:11px;padding-right:11px; }
+}
