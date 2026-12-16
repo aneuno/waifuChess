@@ -6,7 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "waifuchess"
-database_id = "REPLACE_AFTER_CREATING_D1"
+database_id = "00000000-0000-0000-0000-000000000000" # Replace with the ID returned by wrangler d1 create
 
 [[durable_objects.bindings]]
 name = "ROOMS"
