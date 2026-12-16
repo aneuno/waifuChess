@@ -264,12 +264,6 @@ export class ChessRoom extends DurableObject {
       leaving: false
     });
 
-    if (playerCount >= 2) {
-      for (const peer of [...existingPeers, server]) {
-        if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({ type: "ready" }));
-      }
-    }
-
     try {
       if (await this.ctx.storage.getAlarm() === null) {
         await this.ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000);
@@ -284,6 +278,12 @@ export class ChessRoom extends DurableObject {
       version: game.version,
       waiting: playerCount < 2
     }));
+
+    if (playerCount >= 2) {
+      for (const peer of [...existingPeers, server]) {
+        if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({ type: "ready" }));
+      }
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
