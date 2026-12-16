@@ -522,3 +522,12 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
   .gacha-actions .btn { padding:7px 6px;font-size:9px; }
   .section { padding-left:11px;padding-right:11px; }
 }
+
+
+/* Chess pieces always keep their side's color, independent of square color. */
+.piece-symbol{display:block;line-height:1;font-family:"Segoe UI Symbol","DejaVu Sans",serif;font-weight:600;pointer-events:none}
+.piece-symbol.piece-white{color:#fffaf0;-webkit-text-stroke:1px #28212f;text-shadow:0 2px 3px #000b}
+.piece-symbol.piece-black{color:#17131d;-webkit-text-stroke:1px #f3e8d9;text-shadow:0 1px 2px #fff8}
+.side-label{display:inline-block;min-width:49px;margin-right:5px;padding:3px 5px;text-align:center;font-size:9px;font-weight:800;letter-spacing:.08em}
+.white-side-label{background:#f4eee5;color:#201b26;border:1px solid #fff}
+.black-side-label{background:#211d28;color:#f5eee5;border:1px solid #756b80}
