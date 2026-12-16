@@ -1,0 +1,23 @@
+name = "waifuchess-realtime"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "waifuchess"
+database_id = "00000000-0000-0000-0000-000000000000" # Replace with the ID returned by wrangler d1 create
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "ChessRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChessRoom"]
+
+[vars]
+APP_ORIGIN = "https://aneuno.github.io"
+SUPABASE_URL = "https://kwwowtxkztgbajprximz.supabase.co"
+
+# Set SUPABASE_ANON_KEY as a Worker secret. Never commit it here.
