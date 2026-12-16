@@ -4,6 +4,7 @@ import { getUser } from "../services/auth.js";
 import { Chess } from "https://esm.sh/chess.js@1.4.0";
 import { joinRoom } from "../services/rooms.js";
 import { getDefaultChessSkin, getDefaultCardAppearance, getRoomChessSkins } from "../services/cosmetics.js";
+import { connectChessRoom } from "../services/chess-realtime.js";
 import { avatarMarkup, openPlayerProfile } from "../profile-ui.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
@@ -19,13 +20,23 @@ function bindProfileButtons() {
   });
 }
 let activeChannel = null;
+let activeChessSocket = null;
 let activeRoomId = null;
 let presenceTimer = null;
 
 async function leaveActiveRoom(roomId = activeRoomId) {
   if (presenceTimer) clearInterval(presenceTimer);
   presenceTimer = null;
-  if (activeRoomId === roomId) activeRoomId = null;
+  if (activeRoomId === roomId) {
+    activeRoomId = null;
+    if (activeChessSocket) {
+      try {
+        if (activeChessSocket.readyState === WebSocket.OPEN) activeChessSocket.send(JSON.stringify({ type: "leave" }));
+        activeChessSocket.close(1000, "Player left");
+      } catch {}
+      activeChessSocket = null;
+    }
+  }
 
   if (activeChannel && supabase) {
     await supabase.removeChannel(activeChannel);
@@ -151,59 +162,93 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
     if(busy||chess.isGameOver()||!isMyTurn()) return;
     const piece=chess.get(sq);
     if(selected && legal.includes(sq)) {
-      const move=chess.move({from:selected,to:sq,promotion:"q"}); selected=null; legal=[];
-      if(move) { if(local) {draw(move); if(!chess.isGameOver()) setTimeout(botMove,350);} else await sendMove(chess.fen(),move); }
+      const from = selected; selected = null; legal = [];
+      if (local) {
+        const move = chess.move({ from, to: sq, promotion: "q" });
+        if (move) { draw(move); if (!chess.isGameOver()) setTimeout(botMove, 350); }
+      } else {
+        await sendMove({ from, to: sq, promotion: "q" });
+      }
       return;
     }
     if(piece && piece.color===myColor) {selected=sq;legal=chess.moves({square:sq,verbose:true}).map(m=>m.to);} else {selected=null;legal=[];}
     draw();
   }
-  async function sendMove(_fen,move) {
-    busy=true;
+  async function sendMove(move) {
+    if (busy) return;
+    if (!activeChessSocket || activeChessSocket.readyState !== WebSocket.OPEN) {
+      toast("The chess server is not connected. Reopen the match.", "error");
+      return;
+    }
+    busy = true;
+    selected = null;
+    legal = [];
+    draw();
     try {
-      const {data,error}=await supabase.functions.invoke("chess-action",{
-        body:{room_id:room.id,move:{from:move.from,to:move.to,promotion:move.promotion||null}}
-      });
-      if(error) throw error;
-      if(data?.error) throw new Error(data.error);
-      if(!data?.state?.fen) throw new Error("The server returned an invalid chess state.");
-      chess.load(data.state.fen);
-      stateVersion=Number(data.version ?? stateVersion+1);
-      selected=null;legal=[];draw(move);
-    } catch(e) {
-      // Restore the last server-confirmed position after a rejected move.
-      const {data:latest,error:readError}=await supabase.from("game_states").select("state,version").eq("room_id",room.id).single();
-      if(!readError && latest?.state?.fen) { chess.load(latest.state.fen); stateVersion=Number(latest.version||0); }
-      selected=null;legal=[];draw();
-      toast(e.message,"error");
-    } finally {busy=false;}
+      activeChessSocket.send(JSON.stringify({ type: "move", version: stateVersion, move }));
+    } catch (error) {
+      busy = false;
+      toast(error.message || "Unable to send the move.", "error");
+    }
   }
-  if(!local) {
-    activeChannel=supabase.channel(`game-${room.id}`).on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_states",filter:`room_id=eq.${room.id}`},payload=>{
-      const fen=payload.new.state?.fen;stateVersion=Number(payload.new.version||stateVersion);if(fen && fen!==chess.fen()) {
-        try {
-          const previous = new Chess(chess.fen());
-          chess.load(fen);
-          const next = new Chess(fen);
-          let changedMove = null;
-          for (let rank=0;rank<8 && !changedMove;rank++) for (let file=0;file<8;file++) {
-            const before=previous.board()[rank][file], after=next.board()[rank][file];
-            if (before && (!after || before.color!==after.color || before.type!==after.type)) {
-              const from=files[file]+(8-rank);
-              for (let r2=0;r2<8 && !changedMove;r2++) for (let c2=0;c2<8;c2++) {
-                const oldPiece=previous.board()[r2][c2], newPiece=next.board()[r2][c2];
-                if (newPiece && newPiece.color===before.color && (r2!==rank||c2!==file) && (!oldPiece || oldPiece.color!==before.color || oldPiece.type!==newPiece.type)) {
-                  changedMove={from,to:files[c2]+(8-r2)};break;
-                }
-              }
-              break;
-            }
+
+  if (!local) {
+    connectChessRoom(room.id, {
+      onMessage(message) {
+        if (message.type === "state" && message.fen) {
+          const incomingVersion = Number(message.version || 0);
+          if (incomingVersion < stateVersion) return;
+          if (incomingVersion === stateVersion && message.fen === chess.fen()) return;
+          try {
+            chess.load(message.fen);
+            stateVersion = incomingVersion;
+            busy = false;
+            selected = null;
+            legal = [];
+            draw(message.move || null);
+          } catch {
+            toast("The server sent an invalid chess position.", "error");
           }
-          selected=null;legal=[];draw(changedMove);
-        } catch {}
+        } else if (message.type === "error") {
+          busy = false;
+          if (message.fen) {
+            try {
+              chess.load(message.fen);
+              stateVersion = Number(message.version || stateVersion);
+              selected = null;
+              legal = [];
+              draw();
+            } catch {}
+          }
+          toast(message.error || "The move was rejected.", "error");
+        } else if (message.type === "opponent_left") {
+          busy = false;
+          toast("The other player left the match.", "error");
+          void leaveActiveRoom(room.id);
+          closeModal();
+        }
+      },
+      onClose(event) {
+        if (event.code === 4001) {
+          toast("The other player disconnected. The match has ended.", "error");
+          void leaveActiveRoom(room.id);
+          closeModal();
+        } else if (event.code !== 1000 && activeRoomId === room.id) {
+          busy = false;
+          toast("Connection to the chess server was lost. Reopen the match.", "error");
+        }
       }
-    }).subscribe();
+    }).then(socket => {
+      if (activeRoomId !== room.id) {
+        socket.close(1000, "Room no longer active");
+        return;
+      }
+      activeChessSocket = socket;
+    }).catch(error => {
+      toast(error.message || "Unable to connect to the chess server.", "error");
+    });
   }
+
   function evaluateChessPosition(position) {
     if (position.isCheckmate()) return position.turn() === "w" ? -10000 : 10000;
     if (position.isDraw()) return 0;
