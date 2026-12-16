@@ -95,7 +95,7 @@ function renderRooms(rooms, target) {
   if (!rooms.length) { target.innerHTML = `<div class="empty-state">No open rooms yet. Create the first one!</div>`; return; }
   const icons = { chess:"♞", war:"♥", tictactoe:"×" };
   const names = { chess:"Chess", war:"War", tictactoe:"Tic-Tac-Toe" };
-  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Private" : "Public"} · Host: <button class="inline-profile-link" data-profile-id="${r.host_id}">${escapeHtml(r.host_name || "Player")}</button></small></div><div class="room-meta">${r.player_count}/${r.max_players} players</div><button class="btn btn-primary" data-join="${r.id}">Join</button></div>`).join("");
+  target.innerHTML = rooms.map(r => `<div class="room-row"><div class="room-icon">${icons[r.game_type] || "🎲"}</div><div class="room-main"><strong>${escapeHtml(r.name)}</strong><small>${names[r.game_type] || r.game_type} · ${r.is_private ? "Private" : "Public"} · Host: <button class="room-host-profile" data-profile-id="${r.host_id}">${avatarMarkup(r.profiles, 22)}<span>${escapeHtml(r.host_name || "Player")}</span></button></small></div><div class="room-meta">${r.player_count}/${r.max_players} players</div><button class="btn btn-primary" data-join="${r.id}">Join</button></div>`).join("");
   target.querySelectorAll("[data-profile-id]").forEach(b => b.addEventListener("click", () => openPlayerProfile(b.dataset.profileId)));
   target.querySelectorAll("[data-join]").forEach(b => b.addEventListener("click", async () => {
     try { await joinRoom(b.dataset.join); const room = rooms.find(x => x.id === b.dataset.join); launchGame(room); }
@@ -141,6 +141,8 @@ async function handleCreateRoom(defaultGame = "chess") {
     catch(err) { toast(err.message, "error"); }
   };
 }
+window.addEventListener("waifuchess:profile-updated", () => { void refreshAccount(); });
+
 function bindUI() {
   $("year").textContent = new Date().getFullYear();
   $("modalClose").onclick = closeModal;
