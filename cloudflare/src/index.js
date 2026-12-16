@@ -342,4 +342,23 @@ export class ChessRoom {
   async webSocketError(socket) {
     await this.webSocketClose(socket);
   }
+
+  // Durable Objects can outlive their WebSocket connections. Remove the D1
+  // room directory entry only after the reconnect grace period has elapsed
+  // and every socket is gone. The FK cascade removes its player-seat rows.
+  async alarm() {
+    const roomId = await this.ctx.storage.get("roomId");
+    if (!roomId) return;
+
+    if (this.ctx.getWebSockets().length > 0) {
+      // A connected player is still present; keep the room alive.
+      return;
+    }
+
+    await this.env.DB.prepare("DELETE FROM rooms WHERE id=?")
+      .bind(roomId)
+      .run();
+    await this.ctx.storage.delete("roomId");
+    this.ctx.storage.sql.exec("DELETE FROM game_state WHERE id=1");
+  }
 }
