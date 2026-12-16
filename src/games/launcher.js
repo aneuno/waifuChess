@@ -4,9 +4,20 @@ import { getUser } from "../services/auth.js";
 import { Chess } from "https://esm.sh/chess.js@1.4.0";
 import { joinRoom } from "../services/rooms.js";
 import { getDefaultChessSkin, getDefaultCardAppearance, getRoomChessSkins } from "../services/cosmetics.js";
+import { avatarMarkup, openPlayerProfile } from "../profile-ui.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
 const files = "abcdefgh";
+function playerProfileButton(userId, profile, fallback) {
+  const name = profile?.username || fallback || "Player";
+  if (!userId) return `<span class="game-player-profile">${avatarMarkup(profile, 26)}<span>${escape(name)}</span></span>`;
+  return `<button class="game-player-profile" data-profile-id="${userId}">${avatarMarkup(profile, 26)}<span>${escape(name)}</span></button>`;
+}
+function bindProfileButtons() {
+  document.querySelectorAll("#modalContent [data-profile-id]").forEach(button => {
+    button.addEventListener("click", () => openPlayerProfile(button.dataset.profileId));
+  });
+}
 let activeChannel = null;
 let activeRoomId = null;
 let presenceTimer = null;
@@ -56,7 +67,7 @@ export async function launchGame(room) {
     const { data:membership, error:mErr } = await supabase.from("room_players").select("seat").eq("room_id", room.id).eq("user_id", user.id).maybeSingle();
     if (mErr) throw mErr;
     if (!membership) await joinRoom(room.id);
-    const { data:players, error:pErr } = await supabase.from("room_players").select("user_id,seat,profiles: user_id(username)").eq("room_id", room.id).order("seat");
+    const { data:players, error:pErr } = await supabase.from("room_players").select("user_id,seat,profiles: user_id(username,avatar_url,provider_avatar_url)").eq("room_id", room.id).order("seat");
     if (pErr) throw pErr;
     const seat = players.find(p => p.user_id === user.id)?.seat ?? 0;
     const { data:state, error:sErr } = await supabase.from("game_states").select("*").eq("room_id", room.id).single();
@@ -85,10 +96,13 @@ function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsByS
   const myColor = local ? (whiteSeat === 0 ? "w" : "b") : (seat === whiteSeat ? "w" : "b");
   const botColor = myColor === "w" ? "b" : "w";
   const playerSkinsBySeat = chessSkinsBySeat || (chessSkin ? {[seat]:chessSkin} : {});
-  const whiteName = local ? (myColor === "w" ? "You" : "Bot") : (players?.find(p=>p.seat===whiteSeat)?.profiles?.username || "Waiting…");
-  const blackName = local ? (myColor === "b" ? "You" : "Bot") : (players?.find(p=>p.seat!==whiteSeat)?.profiles?.username || "Waiting…");
+  const whitePlayer = local ? null : players?.find(p=>p.seat===whiteSeat);
+  const blackPlayer = local ? null : players?.find(p=>p.seat!==whiteSeat);
+  const whiteName = local ? (myColor === "w" ? "You" : "Bot") : (whitePlayer?.profiles?.username || "Waiting…");
+  const blackName = local ? (myColor === "b" ? "You" : "Bot") : (blackPlayer?.profiles?.username || "Waiting…");
   const isMyTurn = () => chess.turn() === myColor;
-  showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><p><span class="side-label white-side-label">WHITE</span> ${escape(whiteName)}</p><p><span class="side-label black-side-label">BLACK</span> ${escape(blackName)}</p><div class="game-status-line" id="chessStatus"></div>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
+  showModal(`<div class="game-top"><div><div class="eyebrow">CHESS · ${local ? "PRACTICE" : "MULTIPLAYER"}</div><h2>${escape(room.name || "Chess match")}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div id="chessBoard" class="board"></div></div><aside class="game-side"><h3>PLAYERS</h3><div class="game-player-line"><span class="side-label white-side-label">WHITE</span>${playerProfileButton(whitePlayer?.user_id,whitePlayer?.profiles,whiteName)}</div><div class="game-player-line"><span class="side-label black-side-label">BLACK</span>${playerProfileButton(blackPlayer?.user_id,blackPlayer?.profiles,blackName)}</div><div class="game-status-line" id="chessStatus"></div>${local ? `<button class="btn btn-primary" id="resetChess">Restart</button>` : ""}</aside></div>`, "game-modal");
+  bindProfileButtons();
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
   if(local) document.getElementById("resetChess").onclick=()=>{chess.reset();draw();if(botColor==="w")setTimeout(botMove,350);};
   function draw(animateMove=null) {
@@ -245,7 +259,10 @@ function whiteSeatForRoom(roomId) {
 function renderTic({room,state,seat,players,local}) {
   let board=state?.state?.board || Array(9).fill(null), turn=state?.state?.turn ?? 0, over=false, busy=false;
   const myMark=seat===0?"X":"O";
-  showModal(`<div class="game-top"><div><div class="eyebrow">TIC-TAC-TOE · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div class="tic-board" id="ticBoard"></div></div><aside class="game-side"><h3>PLAYERS</h3><p>✕ ${escape(players?.find(p=>p.seat===0)?.profiles?.username||"Player 1")}</p><p>○ ${escape(players?.find(p=>p.seat===1)?.profiles?.username||"Player 2")}</p><div class="game-status-line" id="ticStatus"></div>${local?`<button class="btn btn-primary" id="ticReset">Restart</button>`:""}</aside></div>`, "game-modal");
+  const playerOne = local ? null : players?.find(p=>p.seat===0);
+  const playerTwo = local ? null : players?.find(p=>p.seat===1);
+  showModal(`<div class="game-top"><div><div class="eyebrow">TIC-TAC-TOE · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="game-layout"><div><div class="tic-board" id="ticBoard"></div></div><aside class="game-side"><h3>PLAYERS</h3><div class="game-player-line">✕ ${playerProfileButton(playerOne?.user_id,playerOne?.profiles,local?"You":"Player 1")}</div><div class="game-player-line">○ ${playerProfileButton(playerTwo?.user_id,playerTwo?.profiles,local?"Bot":"Player 2")}</div><div class="game-status-line" id="ticStatus"></div>${local?`<button class="btn btn-primary" id="ticReset">Restart</button>`:""}</aside></div>`, "game-modal");
+  bindProfileButtons();
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
   function winner(b){for(const [a,c,d] of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])if(b[a]&&b[a]===b[c]&&b[a]===b[d])return b[a];return b.every(Boolean)?"draw":null;}
   async function move(i){
@@ -292,7 +309,10 @@ function renderWar({room,state,seat,players,local,cardAppearance=null}) {
   let round=state?.state?.round||0, myDeck=state?.state?.decks?.[seat]||[], otherDeck=state?.state?.decks?.[1-seat]||[], busy=false;
   if(local && !myDeck.length){const deck=Array.from({length:52},(_,i)=>i);shuffle(deck);myDeck=deck.slice(0,26);otherDeck=deck.slice(26);}
   let last=state?.state?.last||null;
-  showModal(`<div class="game-top"><div><div class="eyebrow">WAR · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="war-table"><div class="war-cards"><div><div class="playing-card" id="myCard">?</div><p>Your card</p></div><div style="font-size:20px;color:#a78bfa">VS</div><div><div class="playing-card" id="otherCard">?</div><p>Opponent</p></div></div><h3 id="warResult">Round ${round}</h3><button class="btn btn-primary" id="playWar">Draw cards</button><p id="warScore">Click to play a round.</p></div>`, "game-modal");
+  const warPlayerOne = local ? null : players?.find(p=>p.seat===seat);
+  const warPlayerTwo = local ? null : players?.find(p=>p.seat!==seat);
+  showModal(`<div class="game-top"><div><div class="eyebrow">WAR · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="war-table"><div class="war-player-strip">${playerProfileButton(warPlayerOne?.user_id,warPlayerOne?.profiles,local?"You":"Player")}${playerProfileButton(warPlayerTwo?.user_id,warPlayerTwo?.profiles,local?"Bot":"Opponent")}</div><div class="war-cards"><div><div class="playing-card" id="myCard">?</div><p>Your card</p></div><div style="font-size:20px;color:#a78bfa">VS</div><div><div class="playing-card" id="otherCard">?</div><p>Opponent</p></div></div><h3 id="warResult">Round ${round}</h3><button class="btn btn-primary" id="playWar">Draw cards</button><p id="warScore">Click to play a round.</p></div>`, "game-modal");
+  bindProfileButtons();
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
   function renderPlayingCard(element, value) {
     const ranks=["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
