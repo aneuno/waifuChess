@@ -70,10 +70,17 @@ export default {
     const ticketMatch = url.pathname.match(/^\/ticket\/([0-9a-f-]{36})$/i);
     const socketMatch = url.pathname.match(/^\/ws\/chess\/([0-9a-f-]{36})$/i);
     if (ticketMatch && request.method === "POST") {
-      if (!env.SUPABASE_ANON_KEY || !env.TICKET_SECRET) return json({ error: "Worker secrets are not configured" }, 503, cors);
+      if (!env.SUPABASE_ANON_KEY || !env.TICKET_SECRET || env.TICKET_SECRET.length < 32) return json({ error: "Worker secrets are not configured" }, 503, cors);
       const user = await authenticate(request, env);
       if (!user) return json({ error: "Authentication required" }, 401, cors);
       const roomId = ticketMatch[1].toLowerCase();
+      const roomResponse = await fetch(
+        `${env.SUPABASE_URL}/rest/v1/rooms?select=game_type&id=eq.${encodeURIComponent(roomId)}&limit=1`,
+        { headers: { apikey: env.SUPABASE_ANON_KEY, authorization: user.authorization } }
+      );
+      if (!roomResponse.ok) return json({ error: "Unable to verify game room" }, 502, cors);
+      const roomRows = await roomResponse.json();
+      if (!Array.isArray(roomRows) || roomRows[0]?.game_type !== "chess") return json({ error: "This is not a chess room" }, 400, cors);
 
       const membershipResponse = await fetch(
         `${env.SUPABASE_URL}/rest/v1/room_players?select=seat&room_id=eq.${encodeURIComponent(roomId)}&user_id=eq.${encodeURIComponent(user.id)}`,
@@ -108,7 +115,7 @@ export default {
     }
 
     if (socketMatch && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
-      if (!env.TICKET_SECRET) return json({ error: "Worker secrets are not configured" }, 503);
+      if (!env.TICKET_SECRET || env.TICKET_SECRET.length < 32) return json({ error: "Worker secrets are not configured" }, 503);
       const ticket = url.searchParams.get("ticket");
       if (!ticket || ticket.length > 2048) return json({ error: "A valid connection ticket is required" }, 401);
       const stub = env.CHESS_ROOMS.get(env.CHESS_ROOMS.idFromName(socketMatch[1].toLowerCase()));
