@@ -11,6 +11,10 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "127.0.0.1";
 const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "";
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const CATALOG_URL = "https://raw.githubusercontent.com/aneuno/waifuChess/main/catalog/cosmetics.json";
+let cosmeticCatalog = null;
+let cosmeticCatalogAt = 0;
 const APP_ORIGIN = process.env.APP_ORIGIN || "https://aneuno.github.io";
 const DATABASE_PATH = process.env.DATABASE_PATH || "/data/waifuchess.sqlite";
 const INITIAL_FEN = new Chess().fen();
@@ -166,6 +170,56 @@ function getMembership(roomId, userId) {
   return db.prepare("SELECT seat FROM room_players WHERE room_id=? AND user_id=?").get(roomId, userId);
 }
 
+async function getCosmeticCatalog() {
+  if (cosmeticCatalog && Date.now() - cosmeticCatalogAt < 60_000) return cosmeticCatalog;
+  const response = await fetch(CATALOG_URL, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error("The cosmetic catalogue is unavailable.");
+  cosmeticCatalog = await response.json();
+  cosmeticCatalogAt = Date.now();
+  return cosmeticCatalog;
+}
+
+async function getRoomChessSkins(roomId, userId) {
+  if (!SUPABASE_SERVICE_ROLE_KEY) return { skins_by_seat: {} };
+  const membership = getMembership(roomId, userId);
+  if (!membership) throw new Error("You are not a member of this room.");
+  const members = db.prepare("SELECT user_id,seat FROM room_players WHERE room_id=?").all(roomId);
+  const ids = members.map(member => member.user_id);
+  if (!ids.length) return { skins_by_seat: {} };
+  const filter = ids.map(id => encodeURIComponent(id)).join(",");
+  const response = await fetch(
+    SUPABASE_URL + "/rest/v1/player_cosmetic_equipment?select=user_id,chess_skin_id,chess_skin_piece_type&user_id=in.(" + filter + ")",
+    {
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: "Bearer " + SUPABASE_SERVICE_ROLE_KEY
+      },
+      signal: AbortSignal.timeout(8000)
+    }
+  );
+  if (!response.ok) throw new Error("Unable to load player cosmetic equipment.");
+  const equipment = await response.json();
+  const catalog = await getCosmeticCatalog();
+  const items = Array.isArray(catalog?.banners?.skin?.items) ? catalog.banners.skin.items : [];
+  const skins_by_seat = {};
+  for (const member of members) {
+    const equipped = equipment.find(entry => entry.user_id === member.user_id);
+    if (!equipped?.chess_skin_id) continue;
+    const item = items.find(entry => entry.id === equipped.chess_skin_id && entry.enabled !== false);
+    if (!item || !String(item.image_url || "").startsWith("https://")) continue;
+    const pieceType = String(equipped.chess_skin_piece_type || "q");
+    if (!["k", "q", "r", "b", "n", "p"].includes(pieceType)) continue;
+    if (item.piece_type !== "all" && item.piece_type !== pieceType) continue;
+    skins_by_seat[String(member.seat)] = {
+      id: item.id,
+      image_url: item.image_url,
+      piece_type: item.piece_type,
+      equipped_piece_type: pieceType
+    };
+  }
+  return { skins_by_seat };
+}
+
 function getRoomDetails(roomId, userId) {
   const room = db.prepare(
     "SELECT id,name,game_type,is_private,status,max_players,host_id,host_name,created_at FROM rooms WHERE id=?"
@@ -236,6 +290,7 @@ function scheduleDisconnectCleanup(roomId, userId) {
     const sockets = socketsByRoom.get(roomId);
     const stillConnected = sockets && [...sockets].some(socket => socket.userId === userId);
     if (stillConnected) return;
+    if (!getMembership(roomId, userId)) return;
     const result = removePlayerTx(roomId, userId, Math.floor(Date.now() / 1000));
     broadcast(roomId, { type: "opponent_left" });
     if (result.deleted) socketsByRoom.delete(roomId);
@@ -351,6 +406,15 @@ app.post("/api/rooms/:roomId/join", authenticateRequest, (req, res) => {
   }
 });
 
+app.get("/api/rooms/:roomId/skins", authenticateRequest, async (req, res) => {
+  if (!UUID_RE.test(req.params.roomId)) return res.status(400).json({ error: "Invalid room id." });
+  try {
+    res.json(await getRoomChessSkins(req.params.roomId, req.user.id));
+  } catch (error) {
+    res.status(403).json({ error: error.message || "Unable to load room cosmetics." });
+  }
+});
+
 app.get("/api/rooms/:roomId", authenticateRequest, (req, res) => {
   if (!UUID_RE.test(req.params.roomId)) return res.status(400).json({ error: "Invalid room id." });
   const result = getRoomDetails(req.params.roomId, req.user.id);
@@ -362,7 +426,10 @@ app.post("/api/rooms/:roomId/leave", authenticateRequest, (req, res) => {
   if (!UUID_RE.test(req.params.roomId)) return res.status(400).json({ error: "Invalid room id." });
   if (!getMembership(req.params.roomId, req.user.id)) return res.json({ success: true });
   for (const socket of socketsByRoom.get(req.params.roomId) || []) {
-    if (socket.userId === req.user.id) socket.close(4001, "Player left the room");
+    if (socket.userId === req.user.id) {
+      socket.intentionalClose = true;
+      socket.close(4001, "Player left the room");
+    }
   }
   cancelDisconnectTimer(req.params.roomId, req.user.id);
   const result = removePlayerTx(req.params.roomId, req.user.id, Math.floor(Date.now() / 1000));
@@ -430,7 +497,9 @@ server.on("upgrade", async (req, socket, head) => {
           if (!sockets.size) socketsByRoom.delete(roomId);
         }
         const stillConnected = sockets && [...sockets].some(other => other.userId === user.id);
-        if (!stillConnected) scheduleDisconnectCleanup(roomId, user.id);
+        if (!stillConnected && !ws.intentionalClose && getMembership(roomId, user.id)) {
+          scheduleDisconnectCleanup(roomId, user.id);
+        }
       });
       ws.on("error", () => {});
     });
