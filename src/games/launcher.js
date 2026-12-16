@@ -3,6 +3,7 @@ import { supabase } from "../supabase.js";
 import { getUser } from "../services/auth.js";
 import { Chess } from "https://esm.sh/chess.js@1.4.0";
 import { joinRoom } from "../services/rooms.js";
+import { getDefaultChessSkin, getDefaultCardAppearance } from "../services/cosmetics.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
 const files = "abcdefgh";
@@ -61,13 +62,15 @@ export async function launchGame(room) {
     const { data:state, error:sErr } = await supabase.from("game_states").select("*").eq("room_id", room.id).single();
     if (sErr) throw sErr;
     startRoomPresence(room.id);
-    if (room.game_type === "chess") renderChess({ room, state, seat, players, local:false });
+    const chessSkin = room.game_type === "chess" ? await getDefaultChessSkin() : null;
+    const cardAppearance = room.game_type === "war" ? await getDefaultCardAppearance() : null;
+    if (room.game_type === "chess") renderChess({ room, state, seat, players, local:false, chessSkin });
     else if (room.game_type === "tictactoe") renderTic({ room, state, seat, players, local:false });
-    else renderWar({ room, state, seat, players, local:false });
+    else renderWar({ room, state, seat, players, local:false, cardAppearance });
   } catch(e) { toast(e.message, "error"); }
 }
 
-function renderChess({room,state,seat,players,local}) {
+function renderChess({room,state,seat,players,local,chessSkin=null}) {
   const chess = new Chess(state?.state?.fen || undefined);
   let selected = null, legal = [], busy = false;
   let stateVersion = Number(state?.version || 0);
@@ -88,7 +91,13 @@ function renderChess({room,state,seat,players,local}) {
     for(const r of ranks) for(const c of cols) {
       const sq=files[c]+(8-r), piece=matrix[r][c], btn=document.createElement("button");
       btn.className=`square ${(r+c)%2?"dark":"light"}${selected===sq?" selected":""}${legal.includes(sq)?" legal":""}`;
-      btn.textContent=piece?PIECES[piece.color+piece.type]:""; btn.setAttribute("aria-label",sq);
+      btn.setAttribute("aria-label",sq);
+      if (piece && chessSkin?.image_url && (chessSkin.piece_type === "all" || chessSkin.piece_type === piece.type)) {
+        const art=document.createElement("span"); art.className="piece-skin-art";
+        const img=document.createElement("img"); img.src=chessSkin.image_url; img.alt=""; img.loading="lazy";
+        const mark=document.createElement("span"); mark.className="piece-skin-mark "+(piece.color==="w"?"white-piece":"black-piece"); mark.textContent=PIECES[piece.color+piece.type];
+        art.append(img,mark); btn.append(art);
+      } else if (piece) btn.textContent=PIECES[piece.color+piece.type];
       btn.onclick=()=>clickSquare(sq); board.append(btn);
     }
     const status=chess.isCheckmate()?"Checkmate.":chess.isDraw()?"Draw.":chess.isCheck()?"Check!":`Turn: ${chess.turn()==="w"?"White":"Black"}.`;
@@ -157,13 +166,13 @@ function renderTic({room,state,seat,players,local}) {
   draw();
 }
 
-function renderWar({room,state,seat,players,local}) {
+function renderWar({room,state,seat,players,local,cardAppearance=null}) {
   let round=state?.state?.round||0, myDeck=state?.state?.decks?.[seat]||[], otherDeck=state?.state?.decks?.[1-seat]||[], busy=false;
   if(local && !myDeck.length){const deck=Array.from({length:52},(_,i)=>i);shuffle(deck);myDeck=deck.slice(0,26);otherDeck=deck.slice(26);}
   let last=state?.state?.last||null;
   showModal(`<div class="game-top"><div><div class="eyebrow">WAR · ${local?"PRACTICE":"MULTIPLAYER"}</div><h2>${escape(room.name)}</h2></div><button class="btn btn-ghost btn-small" id="exitGame">Exit</button></div><div class="war-table"><div class="war-cards"><div><div class="playing-card" id="myCard">?</div><p>Your card</p></div><div style="font-size:20px;color:#a78bfa">VS</div><div><div class="playing-card" id="otherCard">?</div><p>Opponent</p></div></div><h3 id="warResult">Round ${round}</h3><button class="btn btn-primary" id="playWar">Draw cards</button><p id="warScore">Click to play a round.</p></div>`, "game-modal");
   document.getElementById("exitGame").onclick = async()=>{await leaveActiveRoom(room.id);closeModal();};
-  function showCards(a,b,result){const card=n=>{const rank=["2","3","4","5","6","7","8","9","10","J","Q","K","A"][n%13];return rank;};const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");aEl.textContent=card(a);bEl.textContent=card(b);aEl.className="playing-card "+(Math.floor(a/13)%2?"red":"");bEl.className="playing-card "+(Math.floor(b/13)%2?"red":"");document.getElementById("warResult").textContent=result;document.getElementById("warScore").textContent=`Your card : ${card(a)} · Opponent : ${card(b)}`;}
+  function showCards(a,b,result){const card=n=>{const rank=["2","3","4","5","6","7","8","9","10","J","Q","K","A"][n%13];return rank;};const aEl=document.getElementById("myCard"),bEl=document.getElementById("otherCard");aEl.textContent=card(a);bEl.textContent=card(b);aEl.className="playing-card "+(Math.floor(a/13)%2?"red":"");bEl.className="playing-card "+(Math.floor(b/13)%2?"red":"");if(cardAppearance?.image_url){for(const el of [aEl,bEl]){el.style.backgroundImage=`linear-gradient(#17151d88,#17151d88),url("${cardAppearance.image_url}")`;el.classList.add("custom-card-art");}}document.getElementById("warResult").textContent=result;document.getElementById("warScore").textContent=`Your card : ${card(a)} · Opponent : ${card(b)}`;}
   document.getElementById("playWar").onclick=async()=>{
     if(busy)return;
     if(local){if(!myDeck.length||!otherDeck.length){toast("The match is over.");return;}const a=myDeck.shift(),b=otherDeck.shift();if(a>b){myDeck.push(a,b);}else if(b>a){otherDeck.push(b,a);}showCards(a,b,a===b?"Tie!":a>b?"You win the round!":"The bot wins the round.");round++;return;}
