@@ -272,6 +272,7 @@ export class ChessRoom extends DurableObject {
       socket.close(1008, "Invalid player session");
       return;
     }
+    if (attachment.leaving) return;
 
     let message;
     try {
@@ -283,6 +284,16 @@ export class ChessRoom extends DurableObject {
 
     if (message?.type === "leave") {
       socket.serializeAttachment({ ...attachment, leaving: true });
+      if (attachment.game) {
+        try {
+          const saved = await this.persistGame(attachment.game);
+          await this.ctx.storage.put("game", saved);
+        } catch (error) {
+          console.error("Chess leave checkpoint failed:", error);
+          socket.send(JSON.stringify({ type: "leave_error", error: "The last position could not be saved." }));
+        }
+      }
+      socket.send(JSON.stringify({ type: "left" }));
       for (const peer of this.ctx.getWebSockets()) {
         if (peer === socket) continue;
         try {
@@ -330,15 +341,11 @@ export class ChessRoom extends DurableObject {
           if (checkpoint) {
             next.dbUpdatedAt = new Date().toISOString();
             await this.ctx.storage.put("game", next);
-            if (next.isGameOver) {
-              try {
-                next = await this.persistGame(next);
-                await this.ctx.storage.put("game", next);
-              } catch (error) {
-                console.error("Final chess checkpoint failed:", error);
-              }
-            } else {
-              this.ctx.waitUntil(this.persistGame(next).catch(error => console.error("Chess checkpoint failed:", error)));
+            try {
+              next = await this.persistGame(next);
+              await this.ctx.storage.put("game", next);
+            } catch (error) {
+              console.error("Chess checkpoint failed:", error);
             }
           }
 
