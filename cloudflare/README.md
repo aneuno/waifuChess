@@ -7,13 +7,14 @@ This is an additive backend, not a cutover. GitHub Pages remains the static fron
 The first service moved is real-time chess transport and authoritative move validation:
 
 - Cloudflare Worker: authenticates each WebSocket handshake against Supabase Auth.
-- Durable Object, one instance per room: checks room membership through the existing Supabase RLS API, owns the authoritative chess FEN/version, validates moves with chess.js, and broadcasts state over WebSockets.
+- Durable Object, one instance per room: owns the authoritative chess FEN/version, validates moves with chess.js, and broadcasts state over WebSockets.
+- The Worker checks Supabase Auth and room membership before issuing a 30-second HMAC-signed ticket. The access token itself is never sent to the Durable Object or placed in the WebSocket URL.
 - Existing Supabase room/player/profile/cosmetic data remains authoritative during this first phase.
 - D1 is intentionally not introduced yet. Moving tables before the new game path is proven would add migration risk and extra reads/writes. D1 can later take over profiles, friendships, inventory and durable match history in controlled batches.
 
 ## Why this design
 
-A move is no longer an HTTP Edge Function invocation plus a Postgres Realtime change event. A move is one small WebSocket message to the room Durable Object, validated in memory, then broadcast to both players. The live FEN/version is carried in hibernation-safe WebSocket attachments and checkpointed to Durable Object SQLite every 20 plies, at game end, and when the final player disconnects. This avoids a persistent storage write for every move.
+A move is no longer an HTTP Edge Function invocation plus a Postgres Realtime change event. A move is one small WebSocket message to the room Durable Object, validated in memory, then broadcast to both players. The live FEN/version is carried in hibernation-safe WebSocket attachments and checkpointed to Durable Object SQLite every 20 plies, at game end, and when the final player disconnects. This avoids a persistent storage write for every move. The SQLite-backed Durable Object uses the Free-plan-compatible storage backend.
 
 The worker does not contain a service-role key. It uses the public Supabase key plus the player's bearer token to verify identity and membership under existing RLS policies.
 
@@ -65,6 +66,21 @@ Receive:
 ```
 
 The room server derives the player's seat from the existing `room_players` table and the same deterministic white/black assignment as the current frontend.
+
+## Initial free-tier capacity model
+
+For 1,000 players each participating in 20 games per day, that is approximately 10,000 actual two-player games per day if both participants come from that same player population. At 40–80 total plies per game:
+
+- About 20,000 player connections/day.
+- About 400,000–800,000 inbound WebSocket move messages/day.
+- WebSocket inbound messages are billed at a 20:1 request ratio, so roughly 20,000–40,000 message-equivalent Durable Object requests/day.
+- Including 20,000 room WebSocket upgrades, roughly 40,000–60,000 Durable Object requests/day.
+- The Worker handles roughly 40,000 requests/day for ticket issuance and WebSocket upgrades.
+- Checkpointing every 20 plies plus final disconnects is designed to keep Durable Object storage writes well below the 100,000/day free allowance in this scenario.
+
+This is a planning estimate, not a capacity guarantee. Reconnects, longer games, other Worker traffic, and actual storage-row accounting all consume quota. A load test with realistic concurrent matches is required before claiming support for 1,000 highly active players.
+
+Official quota references: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/).
 
 ## Migration safety
 
