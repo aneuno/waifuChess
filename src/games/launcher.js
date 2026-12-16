@@ -3,7 +3,7 @@ import { supabase } from "../supabase.js";
 import { getUser } from "../services/auth.js";
 import { Chess } from "https://esm.sh/chess.js@1.4.0";
 import { joinRoom } from "../services/rooms.js";
-import { getDefaultChessSkin, getDefaultCardAppearance } from "../services/cosmetics.js";
+import { getDefaultChessSkin, getDefaultCardAppearance, getRoomChessSkins } from "../services/cosmetics.js";
 
 const PIECES = { wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟" };
 const files = "abcdefgh";
@@ -62,15 +62,19 @@ export async function launchGame(room) {
     const { data:state, error:sErr } = await supabase.from("game_states").select("*").eq("room_id", room.id).single();
     if (sErr) throw sErr;
     startRoomPresence(room.id);
-    const chessSkin = room.game_type === "chess" ? await getDefaultChessSkin() : null;
+    let chessSkinsBySeat = {};
+    if (room.game_type === "chess") {
+      try { chessSkinsBySeat = await getRoomChessSkins(room.id); }
+      catch (error) { console.warn("Unable to load room chess skins:",error.message); }
+    }
     const cardAppearance = room.game_type === "war" ? await getDefaultCardAppearance() : null;
-    if (room.game_type === "chess") renderChess({ room, state, seat, players, local:false, chessSkin });
+    if (room.game_type === "chess") renderChess({ room, state, seat, players, local:false, chessSkinsBySeat });
     else if (room.game_type === "tictactoe") renderTic({ room, state, seat, players, local:false });
     else renderWar({ room, state, seat, players, local:false, cardAppearance });
   } catch(e) { toast(e.message, "error"); }
 }
 
-function renderChess({room,state,seat,players,local,chessSkin=null}) {
+function renderChess({room,state,seat,players,local,chessSkin=null,chessSkinsBySeat=null}) {
   const initialFen = state?.state?.fen;
   const chess = new Chess(initialFen && initialFen !== "start" ? initialFen : undefined);
   let selected = null, legal = [], busy = false;
@@ -80,6 +84,7 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
   const whiteSeat = local ? (Math.random() < 0.5 ? 0 : 1) : whiteSeatForRoom(room.id);
   const myColor = local ? (whiteSeat === 0 ? "w" : "b") : (seat === whiteSeat ? "w" : "b");
   const botColor = myColor === "w" ? "b" : "w";
+  const playerSkinsBySeat = chessSkinsBySeat || (chessSkin ? {[seat]:chessSkin} : {});
   const whiteName = local ? (myColor === "w" ? "You" : "Bot") : (players?.find(p=>p.seat===whiteSeat)?.profiles?.username || "Waiting…");
   const blackName = local ? (myColor === "b" ? "You" : "Bot") : (players?.find(p=>p.seat!==whiteSeat)?.profiles?.username || "Waiting…");
   const isMyTurn = () => chess.turn() === myColor;
@@ -99,9 +104,11 @@ function renderChess({room,state,seat,players,local,chessSkin=null}) {
       btn.className=`square ${(r+c)%2?"dark":"light"}${selected===sq?" selected":""}${legal.includes(sq)?" legal":""}`;
       btn.setAttribute("aria-label",sq);
       btn.dataset.square=sq;
-      if (piece && piece.color === myColor && chessSkin?.image_url && piece.type === chessSkin.equipped_piece_type && (chessSkin.piece_type === "all" || chessSkin.piece_type === piece.type)) {
+      const pieceSeat = piece ? (piece.color==="w" ? whiteSeat : 1-whiteSeat) : null;
+      const pieceSkin = piece ? playerSkinsBySeat?.[pieceSeat] : null;
+      if (piece && pieceSkin?.image_url && piece.type === pieceSkin.equipped_piece_type && (pieceSkin.piece_type === "all" || pieceSkin.piece_type === piece.type)) {
         const art=document.createElement("span"); art.className="piece-skin-art";
-        const img=document.createElement("img"); img.src=chessSkin.image_url; img.alt=""; img.loading="lazy";
+        const img=document.createElement("img"); img.src=pieceSkin.image_url; img.alt=""; img.loading="lazy";
         const mark=document.createElement("span"); mark.className="piece-skin-mark piece-symbol "+(piece.color==="w"?"piece-white white-piece":"piece-black black-piece"); mark.textContent=PIECES[piece.color+piece.type];
         art.append(img,mark); btn.append(art);
       } else if (piece) {
@@ -381,4 +388,4 @@ function renderWar({room,state,seat,players,local,cardAppearance=null}) {
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function escape(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-async function launchLocalGame(type){const room={id:"local",name:"Bot match",game_type:type};if(type==="chess")renderChess({room,state:{state:{fen:"start"}},seat:0,players:[],local:true,chessSkin:await getDefaultChessSkin()});else if(type==="tictactoe")renderTic({room,state:{state:{board:Array(9).fill(null),turn:0}},seat:0,players:[],local:true});else renderWar({room,state:{state:{}},seat:0,players:[],local:true,cardAppearance:await getDefaultCardAppearance()});}
+async function launchLocalGame(type){const room={id:"local",name:"Bot match",game_type:type};if(type==="chess")renderChess({room,state:{state:{fen:"start"}},seat:0,players:[],local:true,chessSkinsBySeat:{0:await getDefaultChessSkin()}});else if(type==="tictactoe")renderTic({room,state:{state:{board:Array(9).fill(null),turn:0}},seat:0,players:[],local:true});else renderWar({room,state:{state:{}},seat:0,players:[],local:true,cardAppearance:await getDefaultCardAppearance()});}
