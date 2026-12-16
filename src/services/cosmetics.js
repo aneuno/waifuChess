@@ -48,7 +48,7 @@ export async function getPlayerCosmetics() {
   const [profile, inventory, equipment] = await Promise.all([
     supabase.from("profiles").select("gems").eq("id",user.id).single(),
     supabase.from("player_inventory").select("item_type,item_id,quantity,acquired_at").eq("user_id",user.id).in("item_type",["skin","card"]),
-    supabase.from("player_cosmetic_equipment").select("chess_skin_id,card_appearance_id").eq("user_id",user.id).maybeSingle()
+    supabase.from("player_cosmetic_equipment").select("chess_skin_id,chess_skin_piece_type,card_appearance_id").eq("user_id",user.id).maybeSingle()
   ]);
   if (profile.error) throw profile.error;
   if (inventory.error) throw inventory.error;
@@ -66,11 +66,12 @@ export async function performCosmeticSummon(type, count=1) {
   return data;
 }
 
-export async function equipCosmetic(type, id) {
+export async function equipCosmetic(type, id, pieceType = "q") {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { data, error } = await supabase.rpc("equip_cosmetic", {
     p_cosmetic_type:type,
-    p_cosmetic_id:id
+    p_cosmetic_id:id,
+    p_piece_type:pieceType
   });
   if (error) throw error;
   return data;
@@ -82,13 +83,13 @@ async function getEquippedCosmetic(type) {
   if (userError) throw userError;
   if (!user) return null;
   const column = type === "skin" ? "chess_skin_id" : "card_appearance_id";
-  const { data, error } = await supabase.from("player_cosmetic_equipment").select(column).eq("user_id",user.id).maybeSingle();
+  const { data, error } = await supabase.from("player_cosmetic_equipment").select(type === "skin" ? "chess_skin_id,chess_skin_piece_type" : column).eq("user_id",user.id).maybeSingle();
   if (error) throw error;
   const id = data?.[column];
   if (!id) return null;
   const catalog = await preloadCosmetics();
   return type === "skin"
-    ? catalog.chessSkins.find(item => item.id === id) || null
+    ? (catalog.chessSkins.find(item => item.id === id) ? {...catalog.chessSkins.find(item => item.id === id), equipped_piece_type:data?.chess_skin_piece_type || "q"} : null)
     : catalog.cardAppearances.find(item => item.id === id) || null;
 }
 
