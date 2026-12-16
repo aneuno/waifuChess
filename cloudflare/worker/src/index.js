@@ -196,7 +196,7 @@ export class ChessRoom extends DurableObject {
         body: JSON.stringify({ last_seen_at: new Date().toISOString() })
       }
     );
-    if (!response.ok) console.error("Room presence alarm failed:", response.status);
+    if (!response.ok) throw new Error("Room presence alarm failed: " + response.status);
     await this.ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000);
   }
 
