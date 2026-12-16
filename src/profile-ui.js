@@ -92,7 +92,7 @@ export async function openPlayerProfile(userId) {
       const winRate = stats.games_played ? Math.round(stats.wins / stats.games_played * 100) : 0;
       statsTitle.textContent = gameLabels[game] + " record";
       statsGrid.innerHTML = `
-        <div class="profile-stat-card profile-stat-elo"><span class="profile-stat-label">ELO RATING</span><strong>${Number(stats.elo || 0).toLocaleString()}</strong><small>Starting rating: 0</small></div>
+        <div class="profile-stat-card profile-stat-elo"><span class="profile-stat-label">ELO RATING</span><strong>${Number(stats.elo || 0).toLocaleString()}</strong></div>
         <div class="profile-stat-card"><span class="profile-stat-label">GAMES PLAYED</span><strong>${stats.games_played || 0}</strong></div>
         <div class="profile-stat-card"><span class="profile-stat-label">WINS</span><strong>${stats.wins || 0}</strong></div>
         <div class="profile-stat-card"><span class="profile-stat-label">LOSSES</span><strong>${stats.losses || 0}</strong></div>
