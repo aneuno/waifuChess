@@ -170,6 +170,13 @@ export class ChessRoom extends DurableObject {
     super(ctx, env);
     this.ctx = ctx;
     this.env = env;
+    this.eventQueue = Promise.resolve();
+  }
+
+  runExclusive(operation) {
+    const result = this.eventQueue.then(operation, operation);
+    this.eventQueue = result.catch(() => {});
+    return result;
   }
 
   async alarm() {
@@ -378,7 +385,9 @@ export class ChessRoom extends DurableObject {
     }
 
     if (message?.type === "leave") {
-      socket.serializeAttachment({ ...attachment, leaving: true });
+      await this.runExclusive(async () => {
+      const currentAttachment = socket.deserializeAttachment() || attachment;
+      socket.serializeAttachment({ ...currentAttachment, leaving: true });
       if (attachment.game) {
         try {
           const saved = await this.persistGame(attachment.game);
@@ -404,6 +413,7 @@ export class ChessRoom extends DurableObject {
         } catch {}
       }
       try { await this.ctx.storage.delete("game"); } catch {}
+      });
       return;
     }
 
@@ -413,7 +423,7 @@ export class ChessRoom extends DurableObject {
       return;
     }
     try {
-      await this.ctx.blockConcurrencyWhile(async () => {
+      await this.runExclusive(async () => {
         const game = this.getLiveGame() || await this.ctx.storage.get("game");
         if (!game) {
           socket.send(JSON.stringify({ type: "error", error: "Game state unavailable" }));
@@ -481,38 +491,40 @@ export class ChessRoom extends DurableObject {
   }
 
   async webSocketClose(socket) {
-    let attachment;
-    try { attachment = socket.deserializeAttachment(); } catch {}
-    if (attachment?.leaving) return;
+    await this.runExclusive(async () => {
+      let attachment;
+      try { attachment = socket.deserializeAttachment(); } catch {}
+      if (attachment?.leaving) return;
 
-    const remaining = this.ctx.getWebSockets().filter(peer => peer !== socket && peer.readyState === WebSocket.OPEN);
-    const game = attachment?.game || this.getLiveGame();
+      const remaining = this.ctx.getWebSockets().filter(peer => peer !== socket && peer.readyState === WebSocket.OPEN);
+      const game = this.getLiveGame() || attachment?.game;
 
-    if (game) {
-      try {
-        const saved = await this.persistGame(game);
-        await this.ctx.storage.put("game", saved);
-      } catch (error) {
-        console.error("Final chess checkpoint failed:", error);
-        try { await this.ctx.storage.put("game", game); } catch {}
-      }
-    }
-    try {
-      await this.markRoomPlayersStale(game?.roomId || attachment?.roomId);
-    } catch (error) {
-      console.error("Unable to mark disconnected chess room stale:", error);
-    }
-
-    if (remaining.length) {
-      for (const peer of remaining) {
+      if (game) {
         try {
-          const prior = peer.deserializeAttachment() || {};
-          peer.serializeAttachment({ ...prior, leaving: true });
-          peer.send(JSON.stringify({ type: "opponent_left" }));
-          peer.close(4001, "Opponent disconnected");
-        } catch {}
+          const saved = await this.persistGame(game);
+          await this.ctx.storage.put("game", saved);
+        } catch (error) {
+          console.error("Final chess checkpoint failed:", error);
+          try { await this.ctx.storage.put("game", game); } catch {}
+        }
       }
-    }
+      try {
+        await this.markRoomPlayersStale(game?.roomId || attachment?.roomId);
+      } catch (error) {
+        console.error("Unable to mark disconnected chess room stale:", error);
+      }
+
+      if (remaining.length) {
+        for (const peer of remaining) {
+          try {
+            const prior = peer.deserializeAttachment() || {};
+            peer.serializeAttachment({ ...prior, leaving: true });
+            peer.send(JSON.stringify({ type: "opponent_left" }));
+            peer.close(4001, "Opponent disconnected");
+          } catch {}
+        }
+      }
+    });
   }
 
   async webSocketError(socket) {
