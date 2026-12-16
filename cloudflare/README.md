@@ -33,12 +33,12 @@ At 40–80 total plies per game:
 - About 20,000 player WebSocket connections/day.
 - About 400,000–800,000 inbound WebSocket move messages/day.
 - Cloudflare applies a 20:1 billing ratio to inbound Durable Object WebSocket messages: about 20,000–40,000 request-equivalents/day.
-- Add about 20,000 Durable Object WebSocket connection requests: approximately 40,000–60,000 Durable Object requests/day.
-- The Worker receives about 40,000 requests/day for ticket issuance and WebSocket upgrades.
-- One 20-minute presence alarm per active chess room adds about 5,000 alarm invocations/day at roughly 70 concurrent rooms, or 36,000/day in a 500-room peak-concurrency scenario.
+- Add about 20,000 Durable Object WebSocket connection requests: approximately 40,000–60,000 Durable Object requests/day before presence alarms.
+- One 20-minute presence alarm per active chess room adds about 5,000 alarm invocations/day at roughly 70 concurrent rooms, or 36,000/day in a sustained 500-room peak.
+- That puts Durable Object requests around 45,000–65,000/day in the average scenario, but as high as 76,000–96,000/day in the 500-room peak scenario. The latter is close to the 100,000/day Free limit.
 - A checkpoint every 20 plies means approximately 20,000–40,000 Durable Object storage row writes/day, plus alarm scheduling/rescheduling writes.
 
-These are workload estimates, not a capacity guarantee. Reconnects, unusually long games, other Workers in the account, and real concurrency all matter. Cloudflare Free currently documents 100,000 Worker requests/day, 100,000 Durable Object requests/day, 100,000 SQLite row writes/day, and 5 million SQLite row reads/day. Exceeding a Free limit can cause further operations of that type to fail. The estimate leaves headroom but is not enough to claim 1,000-player production readiness without load testing.
+These are workload estimates, not a capacity guarantee. Reconnects, unusually long games, other Workers in the account, and real concurrency all matter. Cloudflare Free currently documents 100,000 Worker requests/day, 100,000 Durable Object requests/day, 100,000 SQLite row writes/day, and 5 million SQLite row reads/day. Exceeding a Free limit can cause further operations of that type to fail. The average scenario has room below the limits; a sustained 500-room peak leaves little Durable Object request headroom. A realistic load test is required before claiming 1,000-player production readiness.
 
 Official references:
 - [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
@@ -86,7 +86,7 @@ npx wrangler secret put TICKET_SECRET
 ```
 
 - `SUPABASE_ANON_KEY`: the existing Supabase publishable/anon key.
-- `SUPABASE_SERVICE_ROLE_KEY`: the legacy `service_role` JWT key from Supabase Project Settings → API Keys. It is required only by the server-side Durable Object for saving checkpoints. It must remain a Cloudflare secret and must never be added to GitHub source code or the browser.
+- `SUPABASE_SERVICE_ROLE_KEY`: the legacy `service_role` JWT key from Supabase Project Settings → API Keys. It is used only server-side for saving chess checkpoints and refreshing/expiring room presence. It must remain a Cloudflare secret and must never be added to GitHub source code or the browser.
 - `TICKET_SECRET`: a new random secret of at least 32 characters. Generate one in PowerShell:
 
 ```powershell
