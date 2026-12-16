@@ -666,3 +666,24 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
   #chessBoard .piece-skin-art,
   .war-table .playing-card { animation: none !important; transition: none !important; }
 }
+
+
+/* Authentication choices only; no global button or page animation changes. */
+.auth-providers { margin-top: 18px; }
+.auth-divider {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:16px 0 4px;
+  color:#81798f;
+  font-size:10px;
+  letter-spacing:.16em;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content:"";
+  height:1px;
+  flex:1;
+  background:#ffffff18;
+}
+.auth-providers .btn { width:100%; }
