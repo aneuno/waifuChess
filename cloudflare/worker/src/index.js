@@ -32,6 +32,7 @@ export default {
         method: "POST",
         headers: {
           "x-waifuchess-user-id": user.id,
+          "x-waifuchess-room-id": ticketMatch[1].toLowerCase(),
           authorization: user.authorization
         }
       });
