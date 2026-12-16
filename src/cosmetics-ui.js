@@ -51,13 +51,13 @@ async function runSummon(target,type,count) {
   }
 }
 
-async function runEquip(target,type,id) {
+async function runEquip(target,type,id,pieceType="q") {
   const status = target.querySelector("#collectionStatus");
   const buttons = [...target.querySelectorAll("[data-equip]")];
   buttons.forEach(button=>button.disabled=true);
   if (status) status.textContent = "Equipping…";
   try {
-    await equipCosmetic(type,id);
+    await equipCosmetic(type,id,pieceType);
     await show("collectionContent",true);
   } catch(error) {
     if (status) status.textContent = error.message;
@@ -98,16 +98,21 @@ function renderCollection(target,data,player) {
   const cards = ownedCards(data,player,"card");
   const equippedSkin = player.equipment?.chess_skin_id;
   const equippedCard = player.equipment?.card_appearance_id;
-  const makeCard = (item,type,equipped) => `<article class="cosmetic-item owned-cosmetic">
-    <img src="${safe(item.image_url)}" alt="${safe(item.name)}" loading="lazy">
-    <strong>${safe(item.name)}</strong><small>${safe(type==="skin"?pieceName(item.piece_type):"Card appearance")} · ${safe(rarityName[item.rarity]||item.rarity)} · ×${item.quantity}</small>
-    ${equipped?'<span class="equipped-label">EQUIPPED</span>':`<button class="btn btn-outline btn-small" data-equip="${safe(type)}" data-id="${safe(item.id)}">Equip</button>`}
-  </article>`;
+  const makeCard = (item,type,equipped) => {
+    const pieceChoices = item.piece_type && item.piece_type!=="all" ? [item.piece_type] : ["q","k","r","b","n","p"];
+    const selectedPiece = player.equipment?.chess_skin_piece_type || "q";
+    return `<article class="cosmetic-item owned-cosmetic">
+      <img src="${safe(item.image_url)}" alt="${safe(item.name)}" loading="lazy">
+      <strong>${safe(item.name)}</strong><small>${safe(type==="skin"?pieceName(item.piece_type):"Card appearance")} · ${safe(rarityName[item.rarity]||item.rarity)} · ×${item.quantity}</small>
+      ${type==="skin" ? `<label class="skin-piece-choice">Apply to <select data-piece-choice="${safe(item.id)}">${pieceChoices.map(piece=>`<option value="${piece}" ${piece===selectedPiece?"selected":""}>${pieceName(piece)}</option>`).join("")}</select></label>` : ""}
+      ${equipped?`<span class="equipped-label">EQUIPPED${type==="skin"?" · "+safe(pieceName(selectedPiece)):""}</span>`:`<button class="btn btn-outline btn-small" data-equip="${safe(type)}" data-id="${safe(item.id)}">Equip</button>`}
+    </article>`;
+  };
   target.innerHTML = `<div class="gacha-wallet"><span>YOUR GEMS</span><strong>${Number(player.gems).toLocaleString("en-US")}</strong></div>
     <div id="collectionStatus" class="collection-status" aria-live="polite"></div>
     <section class="cosmetic-category"><h3>Chess piece skins <span>${skins.length}</span></h3><div class="cosmetic-grid">${skins.map(item=>makeCard(item,"skin",item.id===equippedSkin)).join("")||'<div class="empty-state">No chess skins unlocked yet. Try the Piece Skin Gacha.</div>'}</div></section>
     <section class="cosmetic-category"><h3>Card appearances <span>${cards.length}</span></h3><div class="cosmetic-grid">${cards.map(item=>makeCard(item,"card",item.id===equippedCard)).join("")||'<div class="empty-state">No card appearances unlocked yet. Try the Card Gacha when rewards are available.</div>'}</div></section>`;
-  target.querySelectorAll("[data-equip]").forEach(button=>button.addEventListener("click",()=>runEquip(target,button.dataset.equip,button.dataset.id)));
+  target.querySelectorAll("[data-equip]").forEach(button=>button.addEventListener("click",()=>{const choice=target.querySelector(`[data-piece-choice="${CSS.escape(button.dataset.id)}"]`);runEquip(target,button.dataset.equip,button.dataset.id,choice?.value||"q");}));
 }
 
 async function show(targetId,collection=false) {
