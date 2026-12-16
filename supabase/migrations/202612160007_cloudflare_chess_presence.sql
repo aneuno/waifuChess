@@ -19,11 +19,13 @@ begin
   for v_room_id in
     select distinct room_id
     from public.room_players
-    where last_seen_at < now() - interval '90 seconds'
-       or (
-         room_id in (select id from public.rooms where game_type = 'chess')
-         and last_seen_at < now() - interval '22 minutes'
-       )
+    where (
+      room_id in (select id from public.rooms where game_type = 'chess')
+      and last_seen_at < now() - interval '22 minutes'
+    ) or (
+      room_id not in (select id from public.rooms where game_type = 'chess')
+      and last_seen_at < now() - interval '90 seconds'
+    )
   loop
     select game_type into v_game_type
     from public.rooms
