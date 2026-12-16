@@ -18,6 +18,7 @@ The Supabase access token is used only for the HTTPS ticket request. It is not p
 ## Persistence and match safety
 
 - Every move is validated on the Durable Object, including turn/seat, coordinate, promotion, and expected-version checks.
+- A per-room promise queue serializes initialization, moves, voluntary exits, and disconnect checkpoints. It preserves move order without holding Cloudflare's global `blockConcurrencyWhile()` lock across Supabase network calls.
 - Live state is carried in hibernation-safe WebSocket attachments.
 - The Durable Object checkpoints to its SQLite storage every 20 plies, at game end, and when a connection closes. This deliberately avoids a storage write for every move.
 - Every 20-ply checkpoint and final disconnect also updates `public.game_states` in Supabase. A completed match sets `rooms.status = 'finished'`.
