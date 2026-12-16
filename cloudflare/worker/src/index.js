@@ -99,20 +99,25 @@ export default {
       );
       if (!roomResponse.ok) return json({ error: "Unable to verify game room" }, 502, cors);
       const rooms = await roomResponse.json();
-      if (!Array.isArray(rooms) || rooms[0]?.game_type !== "chess" || rooms[0]?.status !== "playing") {
-        return json({ error: "Chess match is not active" }, 409, cors);
+      if (!Array.isArray(rooms) || rooms[0]?.game_type !== "chess" ||
+          !["waiting", "playing"].includes(rooms[0]?.status)) {
+        return json({ error: "Chess room is not available" }, 409, cors);
       }
 
       const membershipResponse = await fetch(
-        env.SUPABASE_URL + "/rest/v1/room_players?select=seat&room_id=eq." +
-          encodeURIComponent(roomId) + "&user_id=eq." + encodeURIComponent(user.id) + "&limit=1",
+        env.SUPABASE_URL + "/rest/v1/room_players?select=user_id,seat&room_id=eq." +
+          encodeURIComponent(roomId) + "&order=seat",
         { headers }
       );
       if (!membershipResponse.ok) return json({ error: "Unable to verify room membership" }, 502, cors);
       const memberships = await membershipResponse.json();
-      if (!Array.isArray(memberships) || memberships.length !== 1 ||
-          ![0, 1].includes(Number(memberships[0].seat))) {
-        return json({ error: "You are not a member of this room" }, 403, cors);
+      const membership = Array.isArray(memberships)
+        ? memberships.find(row => row.user_id === user.id)
+        : null;
+      if (!membership || ![0, 1].includes(Number(membership.seat)) ||
+          memberships.length < 1 || memberships.length > 2 ||
+          (rooms[0].status === "playing" && memberships.length !== 2)) {
+        return json({ error: "You are not an active player in this room" }, 403, cors);
       }
 
       const stateResponse = await fetch(
@@ -135,7 +140,8 @@ export default {
       const ticket = await signTicket({
         sub: user.id,
         room: roomId,
-        seat: Number(memberships[0].seat),
+        seat: Number(membership.seat),
+        playerCount: memberships.length,
         fen,
         version: Number(states[0].version || 0),
         updatedAt: states[0].updated_at || null,
@@ -166,6 +172,34 @@ export class ChessRoom extends DurableObject {
     this.env = env;
   }
 
+  async alarm() {
+    const peers = this.ctx.getWebSockets().filter(peer => peer.readyState === WebSocket.OPEN);
+    if (!peers.length) return;
+
+    let roomId = null;
+    for (const peer of peers) {
+      try { roomId = peer.deserializeAttachment()?.game?.roomId || roomId; } catch {}
+    }
+    if (!roomId) return;
+
+    const serviceKey = this.env.SUPABASE_SERVICE_ROLE_KEY;
+    const response = await fetch(
+      this.env.SUPABASE_URL + "/rest/v1/room_players?room_id=eq." + encodeURIComponent(roomId),
+      {
+        method: "PATCH",
+        headers: {
+          apikey: serviceKey,
+          authorization: "Bearer " + serviceKey,
+          "content-type": "application/json",
+          prefer: "return=minimal"
+        },
+        body: JSON.stringify({ last_seen_at: new Date().toISOString() })
+      }
+    );
+    if (!response.ok) console.error("Room presence alarm failed:", response.status);
+    await this.ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000);
+  }
+
   async fetch(request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "WebSocket upgrade required" }, 426);
@@ -174,7 +208,9 @@ export class ChessRoom extends DurableObject {
     const url = new URL(request.url);
     const roomId = url.pathname.split("/").pop()?.toLowerCase();
     const session = await verifyTicket(url.searchParams.get("ticket") || "", this.env.TICKET_SECRET);
-    if (!session || session.room !== roomId) return json({ error: "Connection ticket is invalid or expired" }, 401);
+    if (!session || session.room !== roomId || ![1, 2].includes(Number(session.playerCount))) {
+      return json({ error: "Connection ticket is invalid or expired" }, 401);
+    }
 
     let game;
     try {
@@ -207,8 +243,44 @@ export class ChessRoom extends DurableObject {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId: session.sub, seat: session.seat, game, leaving: false });
-    server.send(JSON.stringify({ type: "state", fen: game.fen, version: game.version }));
+
+    const peers = this.ctx.getWebSockets();
+    const playerCount = Number(session.playerCount);
+    for (const peer of peers) {
+      const prior = peer.deserializeAttachment() || {};
+      peer.serializeAttachment({
+        ...prior,
+        playerCount: Math.max(Number(prior.playerCount || 1), playerCount)
+      });
+    }
+    server.serializeAttachment({
+      userId: session.sub,
+      seat: session.seat,
+      playerCount,
+      game,
+      leaving: false
+    });
+
+    if (playerCount >= 2) {
+      for (const peer of peers) {
+        if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify({ type: "ready" }));
+      }
+    }
+
+    try {
+      if (await this.ctx.storage.getAlarm() === null) {
+        await this.ctx.storage.setAlarm(Date.now() + 20 * 60 * 1000);
+      }
+    } catch (error) {
+      console.error("Unable to schedule room presence alarm:", error);
+    }
+
+    server.send(JSON.stringify({
+      type: "state",
+      fen: game.fen,
+      version: game.version,
+      waiting: playerCount < 2
+    }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -222,6 +294,26 @@ export class ChessRoom extends DurableObject {
       } catch {}
     }
     return latest;
+  }
+
+  async markRoomPlayersStale(roomId) {
+    if (!roomId) return;
+    const serviceKey = this.env.SUPABASE_SERVICE_ROLE_KEY;
+    const staleAt = new Date(Date.now() - 23 * 60 * 1000).toISOString();
+    const response = await fetch(
+      this.env.SUPABASE_URL + "/rest/v1/room_players?room_id=eq." + encodeURIComponent(roomId),
+      {
+        method: "PATCH",
+        headers: {
+          apikey: serviceKey,
+          authorization: "Bearer " + serviceKey,
+          "content-type": "application/json",
+          prefer: "return=minimal"
+        },
+        body: JSON.stringify({ last_seen_at: staleAt })
+      }
+    );
+    if (!response.ok) throw new Error("Unable to expire disconnected room players: " + response.status);
   }
 
   async persistGame(game) {
@@ -293,6 +385,11 @@ export class ChessRoom extends DurableObject {
           socket.send(JSON.stringify({ type: "leave_error", error: "The last position could not be saved." }));
         }
       }
+      try {
+        await this.markRoomPlayersStale(attachment.game?.roomId || attachment.roomId);
+      } catch (error) {
+        console.error("Unable to mark the abandoned chess room stale:", error);
+      }
       socket.send(JSON.stringify({ type: "left" }));
       for (const peer of this.ctx.getWebSockets()) {
         if (peer === socket) continue;
@@ -308,6 +405,10 @@ export class ChessRoom extends DurableObject {
     }
 
     if (message?.type !== "move" || !message.move) return;
+    if (Number(attachment.playerCount || 1) < 2) {
+      socket.send(JSON.stringify({ type: "error", error: "Waiting for the second player to join." }));
+      return;
+    }
     try {
       await this.ctx.blockConcurrencyWhile(async () => {
         const game = this.getLiveGame() || await this.ctx.storage.get("game");
@@ -403,6 +504,11 @@ export class ChessRoom extends DurableObject {
         console.error("Final chess checkpoint failed:", error);
         try { await this.ctx.storage.put("game", game); } catch {}
       }
+    }
+    try {
+      await this.markRoomPlayersStale(game?.roomId || attachment?.roomId);
+    } catch (error) {
+      console.error("Unable to mark disconnected chess room stale:", error);
     }
   }
 
