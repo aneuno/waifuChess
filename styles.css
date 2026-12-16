@@ -255,3 +255,28 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
  footer{padding:14px 10px;gap:8px;flex-wrap:wrap}
  .footer-note{display:none}
 }
+
+
+/* Minimal interface: keep only navigation and playable actions. */
+.site-sidebar { padding-top: 18px; }
+.site-sidebar .sidebar-nav { margin-top: 0; }
+.site-sidebar .sidebar-link { min-height: 42px; }
+.topbar { justify-content: flex-end; }
+.account-area { margin-left: auto; }
+.home-shortcuts {
+  min-height: 0;
+  padding: 22px 0 4px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.home-shortcuts::before,
+.home-shortcuts::after { display: none !important; }
+.home-shortcuts .hero-actions { margin: 0; }
+.section-heading { margin-bottom: 14px; }
+.section-heading h2 { margin: 0; }
+.game-card { min-height: 0; }
+.game-info { min-height: 0; padding: 18px 18px 10px; }
+.game-actions { padding: 0 18px 18px; }
+.collection-tile { min-height: 76px; }
+footer, .ambient, .sidebar-label, .sidebar-footer { display: none !important; }
