@@ -1,90 +1,120 @@
-# WaifuChess Cloudflare backend (migration in progress)
+# WaifuChess — Cloudflare chess backend
 
-## Architecture decision
+## What this branch changes
 
-This is an additive backend, not a cutover. GitHub Pages remains the static frontend and Supabase Auth remains the identity provider so existing username/password, Discord and GitHub accounts are not disrupted.
+This is a progressive migration. It does not delete Supabase or alter existing accounts, profiles, friendships, gems, cosmetics, or inventories.
 
-The first service moved is real-time chess transport and authoritative move validation:
+- GitHub Pages remains the static website host.
+- Supabase Auth remains the identity provider.
+- Supabase remains the room and player-membership authority, and keeps a durable copy of chess positions.
+- Cloudflare Workers issues short-lived signed connection tickets.
+- One SQLite-backed Durable Object per chess room owns the live FEN/version, validates moves with `chess.js`, and broadcasts them over hibernatable WebSockets.
+- The frontend adapter is in `src/services/chess-realtime.js`; only multiplayer chess uses it. Tic-tac-toe, War, profiles, friends, and cosmetics continue using their existing Supabase paths.
 
-- Cloudflare Worker: authenticates each WebSocket handshake against Supabase Auth.
-- Durable Object, one instance per room: owns the authoritative chess FEN/version, validates moves with chess.js, and broadcasts state over WebSockets.
-- The Worker checks Supabase Auth and room membership before issuing a 30-second HMAC-signed ticket. The access token itself is never sent to the Durable Object or placed in the WebSocket URL.
-- Existing Supabase room/player/profile/cosmetic data remains authoritative during this first phase.
-- D1 is intentionally not introduced yet. Moving tables before the new game path is proven would add migration risk and extra reads/writes. D1 can later take over profiles, friendships, inventory and durable match history in controlled batches.
+The Supabase access token is used only for the HTTPS ticket request. It is not put in the WebSocket URL or forwarded to the Durable Object. The WebSocket URL contains only a 30-second HMAC-signed ticket.
 
-## Why this design
+## Persistence and match safety
 
-A move is no longer an HTTP Edge Function invocation plus a Postgres Realtime change event. A move is one small WebSocket message to the room Durable Object, validated in memory, then broadcast to both players. The live FEN/version is carried in hibernation-safe WebSocket attachments and checkpointed to Durable Object SQLite every 20 plies, at game end, and when the final player disconnects. This avoids a persistent storage write for every move. The SQLite-backed Durable Object uses the Free-plan-compatible storage backend.
+- Every move is validated on the Durable Object, including turn/seat, coordinate, promotion, and expected-version checks.
+- Live state is carried in hibernation-safe WebSocket attachments.
+- The Durable Object checkpoints to its SQLite storage every 20 plies, at game end, and when a connection closes. This deliberately avoids a storage write for every move.
+- Every 20-ply checkpoint and final disconnect also updates `public.game_states` in Supabase. A completed match sets `rooms.status = 'finished'`.
+- If a player leaves normally, the existing `leave_game_room` RPC continues to handle room membership and reset behavior. The Durable Object closes the opponent connection so the frontend can leave the same match cleanly.
+- If the Durable Object is restarted while clients remain connected, their hibernation attachments restore the latest live state. If all clients disconnect, the last close handler persists the state before the object becomes idle.
 
-The worker does not contain a service-role key. It uses the public Supabase key plus the player's bearer token to verify identity and membership under existing RLS policies.
+## Cloudflare free-tier planning
 
-## Local setup
+The estimate below assumes 1,000 players each play 20 games/day, and that both participants are included in those 1,000 players. That is about 10,000 two-player games/day.
 
-1. Install Node.js LTS.
-2. In this directory run `npm install`.
-3. Configure the Supabase public key as a Worker secret:
+At 40–80 total plies per game:
 
-   `npx wrangler secret put SUPABASE_ANON_KEY`
-   
-   Enter the existing Supabase publishable key when prompted. Never use a service-role or secret key.
+- About 20,000 player WebSocket connections/day.
+- About 400,000–800,000 inbound WebSocket move messages/day.
+- Cloudflare applies a 20:1 billing ratio to inbound Durable Object WebSocket messages: about 20,000–40,000 request-equivalents/day.
+- Add about 20,000 Durable Object WebSocket connection requests: approximately 40,000–60,000 Durable Object requests/day.
+- The Worker receives about 40,000 requests/day for ticket issuance and WebSocket upgrades.
+- A checkpoint every 20 plies means approximately 20,000–40,000 Durable Object storage row writes/day, before final-close checkpoints.
 
-   `npx wrangler secret put TICKET_SECRET`
+These are workload estimates, not a capacity guarantee. Reconnects, unusually long games, other Workers in the account, and real concurrency all matter. Cloudflare Free currently documents 100,000 Worker requests/day, 100,000 Durable Object requests/day, 100,000 SQLite row writes/day, and 5 million SQLite row reads/day. Exceeding a Free limit can cause further operations of that type to fail. The estimate leaves headroom but is not enough to claim 1,000-player production readiness without load testing.
 
-   Enter a new random secret of at least 32 characters. Keep it private; it is used to sign short-lived connection tickets.
-4. For local development run `npm run dev`.
-5. Check `http://localhost:8787/health`.
+Official references:
+- [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+- [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+- [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
+- [Durable Object WebSocket hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
 
-## Deploy
+## Deploy from Windows PowerShell
 
-From this directory:
+Run these commands from the local WaifuChess repository. They deploy only the Worker; they do not merge the GitHub branch or publish the frontend.
 
 ```powershell
+cd C:\Users\joeyg\Desktop\dev\waifuChess
+git fetch origin
+git checkout cloudflare-backend-foundation
+git pull
+cd cloudflare\worker
 npm install
 npx wrangler login
+```
+
+A browser window opens. Sign in to the Cloudflare account and authorize Wrangler.
+
+### Add the Worker secrets
+
+Run each command separately. Wrangler prompts for the value; paste it into the prompt, not into chat or a source file.
+
+```powershell
 npx wrangler secret put SUPABASE_ANON_KEY
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put TICKET_SECRET
-npm run deploy
 ```
 
-Cloudflare account authentication and deployment are user-authorized steps. The deployed endpoint is not used by the live frontend until the integration phase is completed and tested.
+- `SUPABASE_ANON_KEY`: the existing Supabase publishable/anon key.
+- `SUPABASE_SERVICE_ROLE_KEY`: the legacy `service_role` JWT key from Supabase Project Settings → API Keys. It is required only by the server-side Durable Object for saving checkpoints. It must remain a Cloudflare secret and must never be added to GitHub source code or the browser.
+- `TICKET_SECRET`: a new random secret of at least 32 characters. Generate one in PowerShell:
 
-## WebSocket protocol
-
-1. Request a short-lived signed ticket with `POST https://<worker-host>/ticket/<room-uuid>` and the current Supabase access token in the `Authorization: Bearer <token>` header.
-2. Connect to `wss://<worker-host>/ws/chess/<room-uuid>?ticket=<signed-ticket>`. The ticket expires after 30 seconds. The access token is never placed in the WebSocket URL.
-
-Send:
-
-```json
-{"type":"move","move":{"from":"e2","to":"e4","promotion":null}}
+```powershell
+$bytes = New-Object byte[] 48
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$ticketSecret = [Convert]::ToBase64String($bytes).Replace('+','-').Replace('/','_').TrimEnd('=')
+$ticketSecret
 ```
 
-Receive:
+Copy the generated value, run `npx wrangler secret put TICKET_SECRET`, and paste it at the Wrangler prompt. Keep it private.
 
-```json
-{"type":"state","fen":"...","version":1,"move":{"from":"e2","to":"e4","promotion":null,"san":"e4"}}
+### Deploy and verify
+
+```powershell
+npx wrangler deploy
 ```
 
-The room server derives the player's seat from the existing `room_players` table and the same deterministic white/black assignment as the current frontend.
+Wrangler prints the public Worker URL, similar to:
 
-## Initial free-tier capacity model
+`https://waifuchess-realtime.YOUR-ACCOUNT.workers.dev`
 
-For 1,000 players each participating in 20 games per day, that is approximately 10,000 actual two-player games per day if both participants come from that same player population. At 40–80 total plies per game:
+Test it (replace the example URL with the one Wrangler printed):
 
-- About 20,000 player connections/day.
-- About 400,000–800,000 inbound WebSocket move messages/day.
-- WebSocket inbound messages are billed at a 20:1 request ratio, so roughly 20,000–40,000 message-equivalent Durable Object requests/day.
-- Including 20,000 room WebSocket upgrades, roughly 40,000–60,000 Durable Object requests/day.
-- The Worker handles roughly 40,000 requests/day for ticket issuance and WebSocket upgrades.
-- Checkpointing every 20 plies plus final disconnects is designed to keep Durable Object storage writes well below the 100,000/day free allowance in this scenario.
+```powershell
+Invoke-RestMethod "https://waifuchess-realtime.YOUR-ACCOUNT.workers.dev/health"
+```
 
-This is a planning estimate, not a capacity guarantee. Reconnects, longer games, other Worker traffic, and actual storage-row accounting all consume quota. A load test with realistic concurrent matches is required before claiming support for 1,000 highly active players.
+The response should contain `ok = True`.
 
-Official quota references: [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/).
+## Connect the GitHub Pages frontend
 
-## Migration safety
+After the Worker is deployed:
 
-- Supabase is not paused, deleted, or modified by this phase.
-- Existing profiles, friends, cosmetics, gems, inventory and OAuth identities stay intact.
-- The current frontend continues to use the existing Supabase game path until a later client adapter is implemented.
-- Do not merge this branch or switch traffic until the Cloudflare Worker has been deployed and two-account multiplayer tests pass.
+1. Open `src/services/chess-realtime.js` on the `cloudflare-backend-foundation` branch in GitHub.
+2. Replace `https://REPLACE-WITH-YOUR-CLOUDFLARE-WORKER.workers.dev` with the exact URL printed by Wrangler. Keep `https://` and do not add a trailing slash.
+3. Commit that one-line change to the same branch.
+4. Test with two separate WaifuChess accounts: create a chess room, join from the second account, play moves in both directions, refresh one client, leave from one client, and complete a checkmate/draw.
+5. Only after these tests pass, mark PR #3 ready and merge it into `main`. GitHub Pages will then publish the frontend adapter. Until the PR is merged, the live site continues to use the current Supabase chess path.
+
+## Important safety notes
+
+- Do not run the initial database schema again on the existing project.
+- Do not paste either Supabase secret key into GitHub, browser code, or this chat.
+- Do not delete or pause Supabase. Authentication, rooms, player membership, and non-chess features still depend on it.
+- Do not route the live frontend to this Worker until it has been deployed and tested with two accounts.
+- If the Cloudflare Free limits are exceeded, real-time chess may stop accepting new requests until the daily quota resets. Monitor Workers and Durable Objects usage in the Cloudflare dashboard.
