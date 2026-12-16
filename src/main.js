@@ -101,12 +101,25 @@ function renderRooms(rooms, target) {
   }));
 }
 
+function renderSignedOutAccount() {
+  $("accountArea").innerHTML = `<button class="btn btn-ghost" id="openAuth">Log in</button><button class="btn btn-primary" id="openRegister">Sign up</button>`;
+  $("openAuth").onclick = () => openAuthModal("login");
+  $("openRegister").onclick = () => openAuthModal("register");
+}
+
 async function refreshAccount() {
-  const user = await getUser();
+  let user = null;
+  try {
+    user = await getUser();
+  } catch (error) {
+    // Authentication lookup failures must never leave the account buttons inert.
+    console.warn("Unable to validate the current account session:", error);
+    renderSignedOutAccount();
+    return;
+  }
+
   if (!user) {
-    $("accountArea").innerHTML = `<button class="btn btn-ghost" id="openAuth">Log in</button><button class="btn btn-primary" id="openRegister">Sign up</button>`;
-    $("openAuth").onclick = () => openAuthModal("login");
-    $("openRegister").onclick = () => openAuthModal("register");
+    renderSignedOutAccount();
   } else {
     const name = user.user_metadata?.username || user.user_metadata?.user_name || user.user_metadata?.preferred_username || user.user_metadata?.full_name || user.user_metadata?.name || (user.email && !user.email.endsWith("@waifuchess.invalid") ? user.email.split("@")[0] : "Player");
     $("accountArea").innerHTML = `<span class="account-name">✦ ${escapeHtml(name)}</span><button class="btn btn-ghost" id="logout">Log out</button>`;
