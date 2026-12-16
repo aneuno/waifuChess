@@ -255,3 +255,20 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
  footer{padding:14px 10px;gap:8px;flex-wrap:wrap}
  .footer-note{display:none}
 }
+
+
+/* URL-based cosmetic artwork */
+.piece-skin-art{position:absolute;inset:2px;display:block;overflow:hidden}
+.piece-skin-art img{width:100%;height:100%;display:block;object-fit:cover}
+.piece-skin-mark{position:absolute;right:2px;bottom:0;font-size:clamp(10px,2vw,17px);line-height:1;text-shadow:0 1px 3px #000,0 0 5px #000}
+.piece-skin-mark.white-piece{color:#fff}
+.piece-skin-mark.black-piece{color:#17131d}
+.square{position:relative;overflow:hidden;padding:0}
+.square:has(.piece-skin-art){color:transparent}
+.playing-card.custom-card-art{background-size:cover;background-position:center;border:2px solid #d5c7e9;color:#fff;text-shadow:0 2px 5px #000}
+.cosmetic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:18px}
+.cosmetic-item{min-width:0;border:1px solid #45404e;background:#1d1b23;padding:9px}
+.cosmetic-item img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#302b39}
+.cosmetic-item strong{display:block;margin-top:9px;font-size:12px}
+.cosmetic-item small{display:block;margin-top:4px;color:var(--muted);font-size:10px}
+@media(max-width:600px){.cosmetic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
