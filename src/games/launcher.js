@@ -76,7 +76,7 @@ async function launchCloudflareChess(room) {
 
   let details = await getCloudflareRoom(room.id);
   if (!details.players?.some(player => player.user_id === user.id)) {
-    await joinRoom(room.id);
+    await joinRoom(room.id, "chess", "cloudflare");
     details = await getCloudflareRoom(room.id);
   }
 
@@ -129,7 +129,7 @@ export async function launchGame(room) {
     if (!user) return toast("Sign in to join a match.", "error");
     const { data:membership, error:mErr } = await supabase.from("room_players").select("seat").eq("room_id", room.id).eq("user_id", user.id).maybeSingle();
     if (mErr) throw mErr;
-    if (!membership) await joinRoom(room.id);
+    if (!membership) await joinRoom(room.id, room.game_type, room.backend);
     const { data:players, error:pErr } = await supabase.from("room_players").select("user_id,seat,profiles: user_id(username,avatar_url,provider_avatar_url)").eq("room_id", room.id).order("seat");
     if (pErr) throw pErr;
     const seat = players.find(p => p.user_id === user.id)?.seat ?? 0;
