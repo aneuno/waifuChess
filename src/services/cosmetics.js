@@ -1,6 +1,6 @@
 import { supabase } from "../supabase.js";
 
-const CATALOG_URL = "https://raw.githubusercontent.com/aneuno/waifuChess/main/catalog/cosmetics.json";
+const CATALOG_URL = "https://raw.githubusercontent.com/aneuno/waifuChess/main/catalog/cosmetics.json?v=remove-first-character";
 let catalogCache = null;
 let pendingLoad = null;
 let cacheTime = 0;
