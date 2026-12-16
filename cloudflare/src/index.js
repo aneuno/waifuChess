@@ -113,6 +113,7 @@ async function joinRoom(env, user, roomId) {
   await env.DB.prepare(
     "UPDATE rooms SET status=CASE WHEN (SELECT COUNT(*) FROM room_players WHERE room_id=?)=2 THEN 'playing' ELSE 'waiting' END,updated_at=? WHERE id=?"
   ).bind(roomId, now, roomId).run();
+  await env.ROOMS.get(env.ROOMS.idFromName(roomId)).fetch("https://room.internal/touch");
   return json({ room_id: roomId, seat: member.seat });
 }
 
@@ -232,6 +233,10 @@ export class ChessRoom {
   }
 
   async fetch(request) {
+    if (new URL(request.url).pathname === "/touch" && request.method === "GET") {
+      await this.ctx.storage.setAlarm(Date.now() + 120_000);
+      return json({ ok: true });
+    }
     if (new URL(request.url).pathname === "/state" && request.method === "GET") {
       const state = await this.ensureState();
       return json({ fen: state.fen, version: state.version });
@@ -333,19 +338,9 @@ export class ChessRoom {
   }
 
   async webSocketClose(socket) {
-    const attachment = socket.deserializeAttachment() || {};
-    if (!attachment.userId || !attachment.roomId) return;
-    await this.env.DB.prepare("DELETE FROM room_players WHERE room_id=? AND user_id=?")
-      .bind(attachment.roomId, attachment.userId).run();
-    const count = await this.env.DB.prepare("SELECT COUNT(*) AS count FROM room_players WHERE room_id=?")
-      .bind(attachment.roomId).first();
-    if (!Number(count?.count || 0)) {
-      await this.env.DB.prepare("DELETE FROM rooms WHERE id=?").bind(attachment.roomId).run();
-      await this.ctx.storage.deleteAll();
-    } else {
-      await this.env.DB.prepare("UPDATE rooms SET status='waiting',updated_at=? WHERE id=?")
-        .bind(Math.floor(Date.now()/1000), attachment.roomId).run();
-    }
+    // Keep both seats reserved briefly so a dropped connection can reconnect.
+    // The alarm removes the whole room only after every socket has left.
+    await this.ctx.storage.setAlarm(Date.now() + 30_000);
   }
 
   async webSocketError(socket) {
