@@ -51,6 +51,21 @@ async function runSummon(target,type,count) {
   }
 }
 
+async function runUnequipSkin(target) {
+  const status = target.querySelector("#collectionStatus");
+  const button = target.querySelector("[data-unequip-skin]");
+  if (button) button.disabled = true;
+  if (status) status.textContent = "Restoring the default appearance…";
+  try {
+    const { unequipChessSkin } = await import("./services/cosmetics.js");
+    await unequipChessSkin();
+    await show("collectionContent",true);
+  } catch(error) {
+    if (status) status.textContent = error.message;
+    if (button) button.disabled = false;
+  }
+}
+
 async function runEquip(target,type,id,pieceType="q") {
   const status = target.querySelector("#collectionStatus");
   const buttons = [...target.querySelectorAll("[data-equip]")];
@@ -110,9 +125,11 @@ function renderCollection(target,data,player) {
   };
   target.innerHTML = `<div class="gacha-wallet"><span>YOUR GEMS</span><strong>${Number(player.gems).toLocaleString("en-US")}</strong></div>
     <div id="collectionStatus" class="collection-status" aria-live="polite"></div>
+    <section class="skin-wardrobe"><div class="skin-wardrobe-heading"><div><span class="eyebrow">CHESS APPEARANCE</span><h3>Piece skins</h3><p>Choose your own piece style. Opponent cosmetics remain independent.</p></div><span class="wardrobe-count">${skins.length} UNLOCKED</span></div><div class="skin-current-panel ${equippedSkin?"":"is-default"}"><div class="skin-current-art"><div class="default-piece-preview">♚<span>♞</span>♜</div><div class="current-art-caption">STANDARD SET</div></div><div class="skin-current-copy"><span class="eyebrow">${equippedSkin?"CURRENTLY EQUIPPED":"DEFAULT APPEARANCE"}</span><h4>${skins.find(item=>item.id===equippedSkin)?.name || "Classic chess pieces"}</h4><p>${equippedSkin?"Your selected skin is applied only to the chosen piece type.":"The original WaifuChess appearance is active."}</p>${equippedSkin?'<button class="btn btn-primary" data-unequip-skin>Use default appearance</button>':'<span class="default-active-label">✓ DEFAULT SET ACTIVE</span>'}</div></div></section>
     <section class="cosmetic-category"><h3>Chess piece skins <span>${skins.length}</span></h3><div class="cosmetic-grid">${skins.map(item=>makeCard(item,"skin",item.id===equippedSkin)).join("")||'<div class="empty-state">No chess skins unlocked yet. Try the Piece Skin Gacha.</div>'}</div></section>
     <section class="cosmetic-category"><h3>Card appearances <span>${cards.length}</span></h3><div class="cosmetic-grid">${cards.map(item=>makeCard(item,"card",item.id===equippedCard)).join("")||'<div class="empty-state">No card appearances unlocked yet. Try the Card Gacha when rewards are available.</div>'}</div></section>`;
   target.querySelectorAll("[data-equip]").forEach(button=>button.addEventListener("click",()=>{const choice=target.querySelector(`[data-piece-choice="${CSS.escape(button.dataset.id)}"]`);runEquip(target,button.dataset.equip,button.dataset.id,choice?.value||"q");}));
+  target.querySelector("[data-unequip-skin]")?.addEventListener("click",()=>runUnequipSkin(target));
 }
 
 async function show(targetId,collection=false) {
