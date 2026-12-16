@@ -863,3 +863,38 @@ footer{margin-left:220px;background:#202026;border-top:1px solid #38363e;padding
  .player-profile-editor .profile-edit-actions{flex-direction:column}
  .player-profile-cover-label{left:15px;bottom:15px}
 }
+
+/* Friends directory and requests. */
+.friends-view{max-width:1180px}
+.friends-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;margin:20px 0}
+.player-search-form{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 8px 7px 15px;background:#1e1c25;border:1px solid #494451}
+.player-search-form>span{font-size:23px;color:#a98bea}
+.player-search-form input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#f1eff5;font-size:13px}
+.player-search-form .btn{border-radius:2px;white-space:nowrap}
+.friends-tabs{display:flex;gap:4px;padding:4px;background:#1e1c25;border:1px solid #393640}
+.friends-tabs button{display:flex;align-items:center;gap:8px;padding:9px 12px;background:transparent;border:0;color:#aaa5b2;font-size:11px;cursor:pointer}
+.friends-tabs button span{display:grid;place-items:center;min-width:19px;height:19px;padding:0 5px;background:#ffffff0d;color:#c9c1d4;font-size:9px}
+.friends-tabs button.active{background:#393044;color:#eee5ff}
+.friends-list-panel,#playerSearchResults{margin-top:18px;background:#201e26;border:1px solid #393640}
+.friends-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:19px 21px;border-bottom:1px solid #393640}
+.friends-panel-heading h3{font:600 19px 'Space Grotesk';margin:7px 0 0}
+.friends-panel-heading>span{font:600 9px 'Space Grotesk';letter-spacing:1.3px;color:#9e97a9}
+.friends-list-rows{display:grid}
+.friend-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 20px;border-bottom:1px solid #ffffff0d}
+.friend-row:last-child{border-bottom:0}
+.friend-person{display:flex;align-items:center;gap:12px;min-width:0;padding:0;background:none;border:0;color:#eeeaf3;text-align:left;cursor:pointer}
+.friend-person>span:last-child{display:grid;gap:5px;min-width:0}
+.friend-person strong{font:600 13px 'Space Grotesk';overflow-wrap:anywhere}
+.friend-person small{font-size:10px;color:#8f8998}
+.friend-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.friend-row-actions .btn{border-radius:2px}
+.friend-status{font:600 9px 'Space Grotesk';letter-spacing:1px;padding:7px 9px;border:1px solid #ffffff20;color:#b9b1c5}
+.friend-status.accepted{color:#c7b5ff;border-color:#a98bea66;background:#a98bea12}
+.friend-status.pending{color:#d7c6a5;border-color:#aa916555}
+.friends-empty{padding:30px 22px;color:#a5a1ad;font-size:12px;line-height:1.7;text-align:center}
+.friends-empty h3{font:600 19px 'Space Grotesk';color:#eeeaf3;margin:0 0 8px}
+.friends-empty p{margin:0 0 15px}
+.profile-friend-actions{display:flex;gap:9px;align-items:center;margin-top:16px}
+.profile-friend-actions .btn{border-radius:2px}
+@media(max-width:900px){.friends-toolbar{grid-template-columns:1fr}.friends-tabs{justify-content:stretch}.friends-tabs button{flex:1;justify-content:center}}
+@media(max-width:600px){.friend-row{padding:12px;align-items:flex-start}.friend-row-actions{max-width:46%}.friend-row-actions .btn{padding:7px 8px;font-size:10px}.friend-person{gap:8px}.friend-person strong{font-size:11px}.friends-panel-heading{padding:15px}.player-search-form .btn{padding:9px 10px;font-size:10px}}
